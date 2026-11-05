@@ -14,6 +14,35 @@ function cleanRecentSubmissions() {
   });
 }
 
+export function parsePrivateKey(rawKey: string | undefined): string | undefined {
+  if (!rawKey) return undefined;
+  let key = rawKey.trim();
+
+  // Strip surrounding double or single quotes if present
+  if (
+    (key.startsWith('"') && key.endsWith('"')) ||
+    (key.startsWith("'") && key.endsWith("'"))
+  ) {
+    key = key.slice(1, -1).trim();
+  }
+
+  // Convert escaped newlines (both \n and \r\n) and normalize
+  key = key.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").trim();
+
+  // Validate PEM header and footer markers
+  if (
+    !key.startsWith("-----BEGIN PRIVATE KEY-----") ||
+    !key.endsWith("-----END PRIVATE KEY-----")
+  ) {
+    console.error(
+      "Google Sheets Auth: Private key format error. Missing valid PEM BEGIN/END markers."
+    );
+    return undefined;
+  }
+
+  return key;
+}
+
 export function generateRegistrationReference(): string {
   const date = new Date();
   const dateStr = date.toISOString().slice(0, 10).replace(/-/g, "");
@@ -103,7 +132,7 @@ export async function recordRegistrationToGoogleSheets(
 
   // 4. Check for Google Sheets credentials
   const serviceEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const privateKey = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const privateKey = parsePrivateKey(process.env.GOOGLE_PRIVATE_KEY);
   const spreadsheetId = process.env.GOOGLE_SPREADSHEET_ID;
   const sheetName = process.env.GOOGLE_SHEET_NAME || "Enquiries";
   const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;

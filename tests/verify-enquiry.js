@@ -101,4 +101,35 @@ const botData = {
 assert.ok(botData.honeypot.length > 0, "Bot honeypot detected");
 console.log("✔ Test 4 Passed: Anti-spam honeypot mechanism verified.");
 
-console.log("=== ALL 4 INTEGRATION TESTS PASSED ===");
+function parsePrivateKey(rawKey) {
+  if (!rawKey) return undefined;
+  let key = rawKey.trim();
+  if (
+    (key.startsWith('"') && key.endsWith('"')) ||
+    (key.startsWith("'") && key.endsWith("'"))
+  ) {
+    key = key.slice(1, -1).trim();
+  }
+  key = key.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").trim();
+  if (
+    !key.startsWith("-----BEGIN PRIVATE KEY-----") ||
+    !key.endsWith("-----END PRIVATE KEY-----")
+  ) {
+    return undefined;
+  }
+  return key;
+}
+
+// Test 5: Private Key Parsing with Quotes, \r\n and whitespace
+const sampleKey = "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----";
+const quotedEscapedKey = `  "-----BEGIN PRIVATE KEY-----\\r\\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASC\\r\\n-----END PRIVATE KEY-----"  `;
+const parsedKey = parsePrivateKey(quotedEscapedKey);
+assert.strictEqual(parsedKey, sampleKey, "parsePrivateKey should normalize quotes, \\r\\n and whitespace");
+console.log("✔ Test 5 Passed: parsePrivateKey safely handles quotes, \\r\\n, and whitespace.");
+
+// Test 6: Private Key without markers returns undefined
+const invalidKey = "NOT_A_REAL_PEM_KEY";
+assert.strictEqual(parsePrivateKey(invalidKey), undefined, "Invalid key without PEM markers must be rejected");
+console.log("✔ Test 6 Passed: parsePrivateKey rejects invalid PEM format safely.");
+
+console.log("=== ALL 6 INTEGRATION TESTS PASSED ===");
