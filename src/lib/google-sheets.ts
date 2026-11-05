@@ -18,39 +18,37 @@ export function parsePrivateKey(rawKey: string | undefined): string | undefined 
   if (!rawKey) return undefined;
   let key = rawKey.trim();
 
-  // Strip surrounding double or single quotes if present
-  if (
-    (key.startsWith('"') && key.endsWith('"')) ||
-    (key.startsWith("'") && key.endsWith("'"))
-  ) {
-    key = key.slice(1, -1).trim();
+  // 1. If user accidentally pasted the entire service-account JSON into the variable:
+  if (key.startsWith("{") && key.includes('"private_key"')) {
+    try {
+      const json = JSON.parse(key);
+      if (json.private_key) {
+        key = String(json.private_key).trim();
+      }
+    } catch {}
   }
 
-  // Handle escaped quotes if JSON encoded
-  if (key.startsWith('\\"') && key.endsWith('\\"')) {
-    key = key.slice(2, -2).trim();
-  }
-
-  // Convert escaped newlines (both \n and \r\n) and normalize
+  // 2. Normalize escaped newlines
   key = key.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").trim();
 
-  // Validate PEM header and footer markers (supports PKCS#8 and PKCS#1 RSA)
-  const isPKCS8 =
-    key.startsWith("-----BEGIN PRIVATE KEY-----") &&
-    key.endsWith("-----END PRIVATE KEY-----");
-  const isPKCS1 =
-    key.startsWith("-----BEGIN RSA PRIVATE KEY-----") &&
-    key.endsWith("-----END RSA PRIVATE KEY-----");
-
-  if (!isPKCS8 && !isPKCS1) {
-    console.error(
-      "[GoogleSheets Auth Diagnostic] Private key failed PEM validation. " +
-      `Length: ${key.length}, StartsWithBegin: ${key.includes("BEGIN")}, EndsWithEnd: ${key.includes("END")}`
-    );
-    return undefined;
+  // 3. Extract the PEM block between -----BEGIN ...----- and -----END ...-----
+  // This automatically ignores surrounding JSON properties, quotes, commas, BOM, or trailing junk
+  const pemMatch = key.match(/-----BEGIN [^-]+-----[\s\S]+?-----END [^-]+-----/);
+  if (pemMatch) {
+    return pemMatch[0].trim();
   }
 
-  return key;
+  // 4. Fallback: If user pasted only the raw base64 body without the BEGIN/END headers:
+  const cleanBase64 = key.replace(/[\s"'\\]+/g, "");
+  if (/^[A-Za-z0-9+/=]{200,}$/.test(cleanBase64)) {
+    const chunked = cleanBase64.match(/.{1,64}/g)?.join("\n");
+    return `-----BEGIN PRIVATE KEY-----\n${chunked}\n-----END PRIVATE KEY-----`;
+  }
+
+  console.error(
+    `[GoogleSheets Auth Diagnostic] Private key failed PEM extraction. Length: ${rawKey.length}`
+  );
+  return undefined;
 }
 
 export function generateRegistrationReference(): string {

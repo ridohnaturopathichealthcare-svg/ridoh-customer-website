@@ -104,20 +104,30 @@ console.log("✔ Test 4 Passed: Anti-spam honeypot mechanism verified.");
 function parsePrivateKey(rawKey) {
   if (!rawKey) return undefined;
   let key = rawKey.trim();
-  if (
-    (key.startsWith('"') && key.endsWith('"')) ||
-    (key.startsWith("'") && key.endsWith("'"))
-  ) {
-    key = key.slice(1, -1).trim();
+
+  if (key.startsWith("{") && key.includes('"private_key"')) {
+    try {
+      const json = JSON.parse(key);
+      if (json.private_key) {
+        key = String(json.private_key).trim();
+      }
+    } catch {}
   }
+
   key = key.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").trim();
-  if (
-    !key.startsWith("-----BEGIN PRIVATE KEY-----") ||
-    !key.endsWith("-----END PRIVATE KEY-----")
-  ) {
-    return undefined;
+
+  const pemMatch = key.match(/-----BEGIN [^-]+-----[\s\S]+?-----END [^-]+-----/);
+  if (pemMatch) {
+    return pemMatch[0].trim();
   }
-  return key;
+
+  const cleanBase64 = key.replace(/[\s"'\\]+/g, "");
+  if (/^[A-Za-z0-9+/=]{200,}$/.test(cleanBase64)) {
+    const chunked = cleanBase64.match(/.{1,64}/g)?.join("\n");
+    return `-----BEGIN PRIVATE KEY-----\n${chunked}\n-----END PRIVATE KEY-----`;
+  }
+
+  return undefined;
 }
 
 // Test 5: Private Key Parsing with Quotes, \r\n and whitespace
