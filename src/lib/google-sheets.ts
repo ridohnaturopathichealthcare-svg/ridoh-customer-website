@@ -26,16 +26,26 @@ export function parsePrivateKey(rawKey: string | undefined): string | undefined 
     key = key.slice(1, -1).trim();
   }
 
+  // Handle escaped quotes if JSON encoded
+  if (key.startsWith('\\"') && key.endsWith('\\"')) {
+    key = key.slice(2, -2).trim();
+  }
+
   // Convert escaped newlines (both \n and \r\n) and normalize
   key = key.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").trim();
 
-  // Validate PEM header and footer markers
-  if (
-    !key.startsWith("-----BEGIN PRIVATE KEY-----") ||
-    !key.endsWith("-----END PRIVATE KEY-----")
-  ) {
+  // Validate PEM header and footer markers (supports PKCS#8 and PKCS#1 RSA)
+  const isPKCS8 =
+    key.startsWith("-----BEGIN PRIVATE KEY-----") &&
+    key.endsWith("-----END PRIVATE KEY-----");
+  const isPKCS1 =
+    key.startsWith("-----BEGIN RSA PRIVATE KEY-----") &&
+    key.endsWith("-----END RSA PRIVATE KEY-----");
+
+  if (!isPKCS8 && !isPKCS1) {
     console.error(
-      "Google Sheets Auth: Private key format error. Missing valid PEM BEGIN/END markers."
+      "[GoogleSheets Auth Diagnostic] Private key failed PEM validation. " +
+      `Length: ${key.length}, StartsWithBegin: ${key.includes("BEGIN")}, EndsWithEnd: ${key.includes("END")}`
     );
     return undefined;
   }
@@ -132,10 +142,41 @@ export async function recordRegistrationToGoogleSheets(
 
   // 4. Check for Google Sheets credentials
   const serviceEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const privateKey = parsePrivateKey(process.env.GOOGLE_PRIVATE_KEY);
+  const rawPrivateKey = process.env.GOOGLE_PRIVATE_KEY;
+  const privateKey = parsePrivateKey(rawPrivateKey);
   const spreadsheetId = process.env.GOOGLE_SPREADSHEET_ID;
   const sheetName = process.env.GOOGLE_SHEET_NAME || "Enquiries";
   const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
+
+  // Safe Diagnostics: check presence of each required item without exposing secret contents
+  const missingItems: string[] = [];
+  const detectedItems: string[] = [];
+
+  if (serviceEmail && serviceEmail.trim().length > 0) {
+    detectedItems.push("GOOGLE_SERVICE_ACCOUNT_EMAIL");
+  } else {
+    missingItems.push("GOOGLE_SERVICE_ACCOUNT_EMAIL");
+  }
+
+  if (spreadsheetId && spreadsheetId.trim().length > 0) {
+    detectedItems.push("GOOGLE_SPREADSHEET_ID");
+  } else {
+    missingItems.push("GOOGLE_SPREADSHEET_ID");
+  }
+
+  if (rawPrivateKey && rawPrivateKey.trim().length > 0) {
+    detectedItems.push("GOOGLE_PRIVATE_KEY");
+  } else {
+    missingItems.push("GOOGLE_PRIVATE_KEY");
+  }
+
+  console.log(
+    `[GoogleSheets Diagnostic] Runtime Env Check -> Detected: [${detectedItems.join(", ")}], ` +
+    `Missing: [${missingItems.join(", ") || "None"}], ` +
+    `KeyLength: ${rawPrivateKey ? rawPrivateKey.length : 0}, ` +
+    `KeyParsedValid: ${Boolean(privateKey)}, ` +
+    `SheetTab: "${sheetName}"`
+  );
 
   const rowValues = [
     reference,
@@ -226,14 +267,32 @@ export async function recordRegistrationToGoogleSheets(
     }
   }
 
-  // Path C: Configuration is missing
-  // Per Section 5 of Brief: "If Google Sheets credentials or configuration are missing, finish the website and integration code, identify the exact missing configuration, and clearly report it. Do not pretend that live spreadsheet saving has been tested."
+  // Path C: Configuration is missing or format is invalid
+  // Specific Error 1: Private key is set in environment, but its format was rejected by parsePrivateKey
+  if (serviceEmail && spreadsheetId && rawPrivateKey && !privateKey) {
+    return {
+      success: false,
+      message:
+        "Google Sheets private key was detected in environment variables, but failed PEM format validation. Ensure standard BEGIN/END PRIVATE KEY markers are present.",
+      code: "INVALID_PRIVATE_KEY_FORMAT",
+      details: {
+        rawKeyLength: String(rawPrivateKey.length),
+        hasBeginMarker: String(rawPrivateKey.includes("BEGIN")),
+        hasEndMarker: String(rawPrivateKey.includes("END")),
+        detectedItems: detectedItems.join(", "),
+        generatedReference: reference,
+      },
+    };
+  }
+
+  // Specific Error 2: One or more environment variables are missing from serverless runtime
   return {
     success: false,
-    message: "Google Sheets integration is configured in code but awaiting deployment environment variables (GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID).",
+    message: `Google Sheets integration is awaiting deployment environment variables in runtime. Missing: ${missingItems.join(", ")}.`,
     code: "MISSING_CONFIGURATION",
     details: {
-      requiredEnvVars: "GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID or GOOGLE_SHEETS_WEBHOOK_URL",
+      missing: missingItems.join(", "),
+      detected: detectedItems.join(", ") || "None",
       generatedReference: reference,
     },
   };
