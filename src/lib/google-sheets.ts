@@ -1,0 +1,211 @@
+import { google } from "googleapis";
+import { CustomerRegistrationPayload, SubmissionResponse } from "./types";
+
+// In-memory cache for recent submissions to prevent duplicate clicks/submissions
+const recentSubmissions = new Map<string, number>();
+const DUPLICATE_WINDOW_MS = 60 * 1000; // 60 seconds
+
+function cleanRecentSubmissions() {
+  const now = Date.now();
+  recentSubmissions.forEach((timestamp, key) => {
+    if (now - timestamp > DUPLICATE_WINDOW_MS) {
+      recentSubmissions.delete(key);
+    }
+  });
+}
+
+export function generateRegistrationReference(): string {
+  const date = new Date();
+  const dateStr = date.toISOString().slice(0, 10).replace(/-/g, "");
+  const randomPart = Math.floor(1000 + Math.random() * 9000);
+  return `RID-REG-${dateStr}-${randomPart}`;
+}
+
+export function validatePayload(payload: CustomerRegistrationPayload): { valid: boolean; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+
+  if (!payload.fullName || payload.fullName.trim().length < 3) {
+    errors.fullName = "Please enter your full name (at least 3 characters).";
+  }
+
+  const phoneRegex = /^[+0-9\s\-()]{8,20}$/;
+  if (!payload.phone || !phoneRegex.test(payload.phone.trim())) {
+    errors.phone = "Please enter a valid phone number (at least 8 digits).";
+  }
+
+  if (payload.email && payload.email.trim().length > 0) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(payload.email.trim())) {
+      errors.email = "Please provide a valid email address or leave blank.";
+    }
+  }
+
+  if (!payload.location || payload.location.trim().length < 2) {
+    errors.location = "Please enter your city, state or general location.";
+  }
+
+  if (!payload.interest) {
+    errors.interest = "Please select a service or programme of interest.";
+  }
+
+  if (!payload.enquiryType) {
+    errors.enquiryType = "Please select the nature of your enquiry.";
+  }
+
+  if (!payload.consent) {
+    errors.consent = "You must accept the privacy notice and consent to continue.";
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export async function recordRegistrationToGoogleSheets(
+  payload: CustomerRegistrationPayload
+): Promise<SubmissionResponse> {
+  // 1. Anti-spam honeypot check
+  if (payload.honeypot && payload.honeypot.trim().length > 0) {
+    return {
+      success: false,
+      message: "Spam submission rejected.",
+      code: "SPAM_DETECTED",
+    };
+  }
+
+  // 2. Server-side validation
+  const validation = validatePayload(payload);
+  if (!validation.valid) {
+    return {
+      success: false,
+      message: "Validation failed. Please correct the highlighted errors.",
+      code: "VALIDATION_ERROR",
+      details: validation.errors,
+    };
+  }
+
+  // 3. Deduplication check
+  cleanRecentSubmissions();
+  const dedupKey = `${payload.phone.replace(/\D/g, "")}_${payload.interest}_${payload.enquiryType}`;
+  if (recentSubmissions.has(dedupKey)) {
+    return {
+      success: false,
+      message: "A submission with these details was just received. Please wait before submitting again.",
+      code: "DUPLICATE_SUBMISSION",
+    };
+  }
+
+  const reference = generateRegistrationReference();
+  const now = new Date();
+  const submittedAt = now.toISOString();
+  const formattedDate = now.toLocaleString("en-GB", { timeZone: "Africa/Lagos" });
+
+  // 4. Check for Google Sheets credentials
+  const serviceEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const privateKey = process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+  const spreadsheetId = process.env.GOOGLE_SPREADSHEET_ID;
+  const sheetName = process.env.GOOGLE_SHEET_NAME || "Enquiries";
+  const webhookUrl = process.env.GOOGLE_SHEETS_WEBHOOK_URL;
+
+  const rowValues = [
+    reference,
+    submittedAt,
+    formattedDate,
+    payload.fullName.trim(),
+    payload.phone.trim(),
+    payload.whatsapp?.trim() || "",
+    payload.email?.trim() || "",
+    payload.location.trim(),
+    payload.customerType || "New Customer",
+    payload.interest,
+    payload.enquiryType,
+    payload.preferredContact || "Phone Call",
+    payload.referralSource || "Not specified",
+    payload.consent ? "Yes" : "No",
+  ];
+
+  // Path A: Google Apps Script Webhook (if configured)
+  if (webhookUrl) {
+    try {
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reference,
+          submittedAt,
+          formattedDate,
+          ...payload,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Webhook returned status ${response.status}`);
+      }
+
+      recentSubmissions.set(dedupKey, Date.now());
+      return {
+        success: true,
+        reference,
+        submittedAt,
+        message: "Your enquiry has been successfully recorded. A RIDOH representative will reach out shortly.",
+      };
+    } catch (err: any) {
+      console.error("Google Sheets Webhook Error:", err.message);
+      return {
+        success: false,
+        message: "Failed to record enquiry to Google Sheets webhook.",
+        code: "WEBHOOK_ERROR",
+      };
+    }
+  }
+
+  // Path B: Official Google Sheets API via Service Account
+  if (serviceEmail && privateKey && spreadsheetId) {
+    try {
+      const auth = new google.auth.JWT({
+        email: serviceEmail,
+        key: privateKey,
+        scopes: ["https://www.googleapis.com/auth/spreadsheets"],
+      });
+
+      const sheets = google.sheets({ version: "v4", auth });
+
+      await sheets.spreadsheets.values.append({
+        spreadsheetId,
+        range: `${sheetName}!A:N`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: {
+          values: [rowValues],
+        },
+      });
+
+      recentSubmissions.set(dedupKey, Date.now());
+      return {
+        success: true,
+        reference,
+        submittedAt,
+        message: "Your enquiry has been successfully recorded. A RIDOH representative will contact you through your preferred channel.",
+      };
+    } catch (err: any) {
+      console.error("Google Sheets API Write Error:", err.message);
+      return {
+        success: false,
+        message: "Server encountered an error saving to the Google Spreadsheet. Please contact our support line directly.",
+        code: "SHEETS_API_ERROR",
+      };
+    }
+  }
+
+  // Path C: Configuration is missing
+  // Per Section 5 of Brief: "If Google Sheets credentials or configuration are missing, finish the website and integration code, identify the exact missing configuration, and clearly report it. Do not pretend that live spreadsheet saving has been tested."
+  return {
+    success: false,
+    message: "Google Sheets integration is configured in code but awaiting deployment environment variables (GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID).",
+    code: "MISSING_CONFIGURATION",
+    details: {
+      requiredEnvVars: "GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID or GOOGLE_SHEETS_WEBHOOK_URL",
+      generatedReference: reference,
+    },
+  };
+}
