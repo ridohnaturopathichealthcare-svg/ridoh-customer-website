@@ -1,0 +1,364 @@
+import PDFDocument from "pdfkit";
+import { AutismIntakeData } from "./autism-intake-types";
+
+export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument({
+        size: "A4",
+        margin: 40,
+        info: {
+          Title: `RIDOH Autism Intake - ${data.childFullName || "Child"}`,
+          Author: "RIDOH Naturopathic Healthcare Ltd.",
+          Subject: "Parent & Child Comprehensive Intake Form",
+        },
+      });
+
+      const chunks: Buffer[] = [];
+      doc.on("data", (chunk) => chunks.push(chunk));
+      doc.on("end", () => resolve(Buffer.concat(chunks)));
+      doc.on("error", (err) => reject(err));
+
+      const navy = "#163459";
+      const green = "#15803d";
+      const darkText = "#2d3748";
+      const grayText = "#718096";
+
+      // Header
+      doc.fontSize(16).fillColor(navy).font("Helvetica-Bold").text("RIDOH NATUROPATHIC HEALTHCARE LTD.", { align: "center" });
+      doc.moveDown(0.2);
+      doc.fontSize(13).fillColor(green).text("PREMIUM PERSONALIZED AUTISM CARE PROGRAM", { align: "center" });
+      doc.moveDown(0.2);
+      doc.fontSize(11).fillColor(navy).text("PARENT & CHILD COMPREHENSIVE INTAKE FORM", { align: "center" });
+      doc.moveDown(0.4);
+
+      // Metadata line
+      doc.fontSize(8.5).fillColor(grayText).font("Helvetica").text(
+        `Intake Ref: ${data.intakeId || "N/A"}  |  Submitted: ${data.submissionDateFormatted || new Date().toLocaleString()}`,
+        { align: "center" }
+      );
+      doc.moveDown(0.6);
+
+      // Fee & Duration Table Box
+      const tableTop = doc.y;
+      doc.rect(40, tableTop, 515, 26).fillAndStroke("#f0f4f9", "#cbd5e1");
+      doc.fontSize(9.5).fillColor(navy).font("Helvetica-Bold")
+        .text("PROGRAM FEE: ", 45, tableTop + 8, { continued: true })
+        .fillColor(green).text("NGN 1,650,000", { continued: true })
+        .fillColor(navy).text("   |   PROGRAM DURATION: ", { continued: true })
+        .text("3 MONTHS");
+      doc.y = tableTop + 34;
+
+      // Intro note
+      doc.fontSize(8.5).fillColor(darkText).font("Helvetica-Bold")
+        .text("Dear Parent/Guardian, ", { continued: true })
+        .font("Helvetica")
+        .text(
+          "Thank you for choosing RIDOH Naturopathic Healthcare. This form helps our team understand your child’s developmental, medical, nutritional and family-support needs before consultation. Please answer as accurately as possible. If a question does not apply, write “Not applicable.”"
+        );
+      doc.moveDown(0.8);
+
+      const printSectionHeader = (title: string) => {
+        if (doc.y > 700) doc.addPage();
+        doc.moveDown(0.4);
+        doc.fontSize(10.5).fillColor(green).font("Helvetica-Bold").text(title);
+        doc.moveDown(0.3);
+      };
+
+      const printSubHeader = (title: string) => {
+        if (doc.y > 720) doc.addPage();
+        doc.fontSize(9.5).fillColor(navy).font("Helvetica-Bold").text(title);
+        doc.moveDown(0.2);
+      };
+
+      const printField = (label: string, value?: string) => {
+        if (doc.y > 740) doc.addPage();
+        doc.fontSize(8.5).fillColor(navy).font("Helvetica-Bold").text(label + ": ", { continued: true });
+        const valText = value && value.trim().length > 0 ? value.trim() : "Not applicable";
+        doc.font("Helvetica").fillColor(darkText).text(valText);
+        doc.moveDown(0.25);
+      };
+
+      const printLongField = (label: string, value?: string) => {
+        if (doc.y > 720) doc.addPage();
+        doc.fontSize(8.5).fillColor(navy).font("Helvetica-Bold").text(label + ":");
+        const valText = value && value.trim().length > 0 ? value.trim() : "Not applicable";
+        doc.fontSize(8.5).font(valText === "Not applicable" ? "Helvetica-Oblique" : "Helvetica")
+          .fillColor(valText === "Not applicable" ? grayText : darkText)
+          .text(valText, { indent: 12 });
+        doc.moveDown(0.3);
+      };
+
+      const printCheckboxes = (allOpts: string[], selected: string[]) => {
+        const selSet = new Set(selected || []);
+        const colWidth = 250;
+        const startX = 40;
+
+        for (let i = 0; i < allOpts.length; i += 2) {
+          if (doc.y > 740) doc.addPage();
+          const opt1 = allOpts[i];
+          const opt2 = allOpts[i + 1];
+
+          const is1 = selSet.has(opt1);
+          const is2 = opt2 ? selSet.has(opt2) : false;
+
+          const yPos = doc.y;
+
+          // Col 1
+          doc.fontSize(8).fillColor(is1 ? green : grayText).font("Helvetica-Bold")
+            .text(is1 ? "[X] " : "[  ] ", startX, yPos, { continued: true })
+            .fillColor(is1 ? navy : darkText).font(is1 ? "Helvetica-Bold" : "Helvetica")
+            .text(opt1, { width: colWidth });
+
+          // Col 2
+          if (opt2) {
+            doc.fontSize(8).fillColor(is2 ? green : grayText).font("Helvetica-Bold")
+              .text(is2 ? "[X] " : "[  ] ", startX + colWidth + 10, yPos, { continued: true })
+              .fillColor(is2 ? navy : darkText).font(is2 ? "Helvetica-Bold" : "Helvetica")
+              .text(opt2, { width: colWidth });
+          }
+
+          doc.moveDown(0.2);
+        }
+        doc.moveDown(0.3);
+      };
+
+      // SECTION 1
+      printSectionHeader("SECTION 1: PARENT / GUARDIAN INFORMATION");
+      printField("1. Parent/Guardian full name", data.parentFullName);
+      printField("2. Relationship to child", data.relationshipToChild);
+      printField("3. WhatsApp number", data.whatsappNumber);
+      printField("4. Alternative phone number", data.altPhoneNumber);
+      printField("5. Email address", data.emailAddress);
+      printField("6. Country of residence", data.countryOfResidence);
+      printField("7. State / city", data.stateCity);
+      printField("8. Preferred consultation", data.preferredConsultation);
+
+      // SECTION 2
+      printSectionHeader("SECTION 2: CHILD’S INFORMATION");
+      printField("1. Child’s full name", data.childFullName);
+      printField("2. Date of birth", data.dateOfBirth);
+      printField("3. Current age", data.currentAge);
+      printField("4. Sex", data.sex);
+      printField("5. Current weight", data.currentWeight);
+      printField("6. Current height", data.currentHeight);
+      printField("7. School attendance & type", data.attendsSchool);
+      printField("8. Primary caregiver", data.primaryCaregiver);
+
+      // SECTION 3
+      printSectionHeader("SECTION 3: DIAGNOSIS & DEVELOPMENTAL HISTORY");
+      printField("1. Autism diagnosis status", data.autismDiagnosis);
+      printField("2. Diagnosing clinician / date", data.diagnosingProfessional);
+      printField("3. Communicated support level", data.supportLevelCommunicated);
+      printField("4. Age differences first noticed", data.ageFirstNoticedDifferences);
+      printLongField("5. Previously meeting milestones", data.previouslyMeetingMilestones);
+      printField("6. Has child lost skills?", data.lostSkills);
+      if (data.lostSkills === "Yes") {
+        printLongField("   Details of lost skills", data.lostSkillsExplanation);
+      }
+      printLongField("7. Other diagnosed conditions / concerns", data.otherDiagnosedConditions);
+
+      // SECTION 4
+      printSectionHeader("SECTION 4: CURRENT DEVELOPMENTAL PROFILE");
+      printSubHeader("A. Speech & Communication");
+      printCheckboxes(
+        [
+          "Does not use spoken words",
+          "Uses single words",
+          "Uses phrases / sentences",
+          "Communicates basic needs",
+          "Responds to name",
+          "Follows simple instructions",
+          "Points or uses gestures",
+          "Uses AAC / communication device",
+        ],
+        data.speechPatterns
+      );
+      printLongField("Additional details about communication", data.speechDetails);
+
+      printSubHeader("B. Social Interaction");
+      printCheckboxes(
+        [
+          "Eye contact / shared attention",
+          "Responds to social interaction",
+          "Plays alongside / with other children",
+          "Shows affection",
+          "Shares interests with others",
+          "Needs support with social interaction",
+        ],
+        data.socialPatterns
+      );
+      printLongField("Additional details about social interaction", data.socialDetails);
+
+      printSubHeader("C. Behaviour & Sensory Patterns");
+      printCheckboxes(
+        [
+          "Frequent distress / meltdowns",
+          "Repetitive movements or behaviours",
+          "Sensitivity to sounds",
+          "Sensitivity to light / touch / textures",
+          "Difficulty with changes in routine",
+          "Wandering / running away",
+          "Aggression",
+          "Self-injurious behaviour",
+        ],
+        data.behaviourPatterns
+      );
+      printLongField("Triggers, frequency, safety concerns", data.behaviourDetails);
+
+      // SECTION 5
+      printSectionHeader("SECTION 5: MEDICAL HISTORY & CURRENT HEALTH");
+      printCheckboxes(
+        [
+          "Seizures / convulsions",
+          "Constipation",
+          "Diarrhoea",
+          "Bloating / abdominal discomfort",
+          "Food allergy / intolerance",
+          "Sleep difficulties",
+          "Frequent infections",
+          "Feeding difficulties",
+          "Other diagnosed GI condition",
+          "Previous hospitalisation",
+          "Previous surgery",
+        ],
+        data.medicalConditions
+      );
+      printLongField("1. Details including dates", data.medicalDetails);
+      printLongField("2. Current medications (dose, freq, reason)", data.currentMedications);
+      printLongField("3. Current supplements / herbal products", data.currentSupplements);
+      printLongField("4. Known allergies / adverse reactions", data.knownAllergies);
+      printLongField("5. Child’s primary doctor / specialist", data.primaryDoctorDetails);
+
+      // SECTION 6
+      printSectionHeader("SECTION 6: NUTRITION & DAILY ROUTINE");
+      printLongField("1. Typical day of meals and snacks", data.typicalMeals);
+      printLongField("2. Preferred foods", data.preferredFoods);
+      printLongField("3. Refused or avoided foods", data.refusedFoods);
+      printLongField("4. Restricted / selective diet details", data.selectiveDietExplanation);
+      printField("5. Typical daily water intake", data.dailyWaterIntake);
+      printLongField("6. Bowel movement frequency and concerns", data.bowelHabits);
+      printLongField("7. Bedtime, wake-up and total sleep", data.sleepRoutine);
+      printLongField("8. Activity, play and screen-time routine", data.screenTimeRoutine);
+
+      // SECTION 7
+      printSectionHeader("SECTION 7: PREVIOUS & CURRENT INTERVENTIONS");
+      printCheckboxes(
+        [
+          "Speech and language therapy",
+          "Occupational therapy",
+          "Behavioural / developmental support",
+          "Physiotherapy",
+          "Feeding therapy",
+          "Medical treatment",
+          "Nutritional support",
+          "Other",
+        ],
+        data.interventionsReceived
+      );
+      printLongField("1. Current services & frequency", data.currentInterventionsDetails);
+      printLongField("2. What has been helpful so far?", data.helpfulInterventions);
+      printLongField("3. What has not been helpful?", data.unhelpfulInterventions);
+      printLongField("4. Previous assessments / reports", data.previousAssessmentsList);
+
+      // SECTION 8
+      printSectionHeader("SECTION 8: PARENT’S PRIORITIES & GOALS");
+      printCheckboxes(
+        [
+          "Functional communication",
+          "Understanding / instructions",
+          "Social engagement",
+          "Sleep routine",
+          "Feeding / nutritional variety",
+          "Digestive comfort / regularity",
+          "Emotional & behavioural regulation",
+          "Daily living skills",
+          "School participation",
+          "Other",
+        ],
+        data.priorityAreas
+      );
+      printLongField("1. Greatest concern at present", data.greatestConcern);
+      printLongField("2. Three most important goals for next 3 months", data.threeMonthGoals);
+      printLongField("3. Meaningful progress definition", data.meaningfulProgressDefinition);
+
+      // SECTION 9
+      printSectionHeader("SECTION 9: FAMILY SUPPORT & PROGRAM PARTICIPATION");
+      printField("1. Day-to-day care plan implementer", data.planImplementer);
+      printField("2. Can participate in coaching & reviews?", data.canParticipateInCoaching);
+      printField("3. Preferred virtual review days/times", data.preferredReviewTimes);
+      printField("4. Reliable internet access?", data.hasReliableInternet);
+      printLongField("5. Cultural, dietary or accessibility notes", data.culturalPracticalConsiderations);
+      printLongField("6. Anything else care team should understand", data.additionalCareNotes);
+
+      // SECTION 10
+      printSectionHeader("SECTION 10: SUPPORTING DOCUMENTS");
+      printCheckboxes(
+        [
+          "Diagnostic / assessment",
+          "Medical summary",
+          "Lab / investigation results",
+          "Therapy reports",
+          "Medication / supplement list",
+          "Growth records",
+          "Other relevant records",
+        ],
+        data.selectedDocumentTypes
+      );
+
+      if (data.attachmentsList && data.attachmentsList.length > 0) {
+        doc.fontSize(8.5).fillColor(navy).font("Helvetica-Bold").text("Uploaded Files:");
+        data.attachmentsList.forEach((att, idx) => {
+          doc.fontSize(8).fillColor(darkText).font("Helvetica")
+            .text(`${idx + 1}. ${att.originalName} (${Math.round(att.size / 1024)} KB) - ${att.mimeType}`, { indent: 12 });
+        });
+        doc.moveDown(0.4);
+      } else {
+        doc.fontSize(8).fillColor(grayText).font("Helvetica-Oblique")
+          .text("No supporting files uploaded online.", { indent: 8 });
+        doc.moveDown(0.4);
+      }
+
+      // SECTION 11
+      printSectionHeader("SECTION 11: PROGRAM INFORMATION & ACKNOWLEDGEMENT");
+      doc.fontSize(7.8).fillColor(darkText).font("Helvetica")
+        .text(
+          "• The Premium Personalized Autism Care Program is a three-month support program with a fee of NGN 1,650,000.\n" +
+          "• Program components include comprehensive intake assessment, individualized three-phase care plan, nutrition guidance, parent coaching, dedicated case coordinator, progress reports, and priority virtual support.\n" +
+          "• Therapy, laboratory tests, specialist consultations, fees, and shipping are quoted separately where applicable.\n" +
+          "• The care plan is prepared after appropriate assessment and may be adjusted according to the child's needs.\n" +
+          "• The program does not replace necessary medical care, developmental interventions, speech therapy, or specialist services.\n" +
+          "• No cure or specific clinical outcome is promised. Progress varies between children.\n" +
+          "• I confirm accurate and complete information has been provided regarding medications, supplements, allergies, and history."
+        );
+      doc.moveDown(0.5);
+
+      printField("Parent / Guardian full name", data.ackParentFullName || data.parentFullName);
+      printField("Signature (typed confirmation)", data.typedSignature);
+      printField("Date of submission", data.signatureDate || new Date().toISOString().slice(0, 10));
+
+      // Emergency Callout Box
+      if (doc.y > 680) doc.addPage();
+      const warnTop = doc.y + 4;
+      doc.rect(40, warnTop, 515, 38).fillAndStroke("#fff5f5", "#e53e3e");
+      doc.fontSize(8).fillColor("#c53030").font("Helvetica-Bold")
+        .text("IMPORTANT MEDICAL NOTICE: ", 46, warnTop + 6, { continued: true })
+        .fillColor("#742a2a").font("Helvetica")
+        .text(
+          "If your child has a seizure, sudden loss of skills, serious feeding or hydration problem, breathing difficulty, or another urgent medical concern, seek prompt care from an appropriately qualified health professional or emergency service. Do not stop prescribed treatment without speaking with the prescriber.",
+          { width: 500 }
+        );
+      doc.y = warnTop + 46;
+
+      // Clinic Address Footer
+      doc.fontSize(8).fillColor(navy).font("Helvetica-Bold").text("RIDOH NATUROPATHIC HEALTHCARE LTD", { align: "center" });
+      doc.fontSize(7.5).fillColor(grayText).font("Helvetica")
+        .text("WhatsApp: +234 708 242 1144  |  Website: ridohhealthcare.com.ng", { align: "center" })
+        .text("Mainland: House 67, BH Street, Shagari Estate, Ipaja, Lagos  |  Island: 15 Akinyemi St, Awoyaya, Lagos", { align: "center" });
+
+      doc.end();
+    } catch (err) {
+      reject(err);
+    }
+  });
+}

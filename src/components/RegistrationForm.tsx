@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import {
   Send,
@@ -16,8 +16,11 @@ import {
   Info,
 } from "lucide-react";
 import { CustomerRegistrationPayload, SubmissionResponse } from "@/lib/types";
+import ProgramSelector, { IntakeMode } from "./ProgramSelector";
+import AutismIntakeForm from "./AutismIntakeForm";
 
 export default function RegistrationForm() {
+  const [intakeMode, setIntakeMode] = useState<IntakeMode>("autism-intake");
   const [formData, setFormData] = useState<CustomerRegistrationPayload>({
     fullName: "",
     phone: "",
@@ -36,6 +39,25 @@ export default function RegistrationForm() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<SubmissionResponse | null>(null);
+
+  // Check URL hash on initial client load
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const hash = window.location.hash.toLowerCase();
+      if (hash.includes("enquiry") || hash.includes("standard")) {
+        setIntakeMode("standard-enquiry");
+      } else if (hash.includes("autism")) {
+        setIntakeMode("autism-intake");
+      }
+    }
+  }, []);
+
+  const handleSelectMode = (mode: IntakeMode, defaultInterest?: string) => {
+    setIntakeMode(mode);
+    if (defaultInterest) {
+      setFormData((prev) => ({ ...prev, interest: defaultInterest }));
+    }
+  };
 
   const interestOptions = [
     "Neuro Recovery Package",
@@ -152,10 +174,19 @@ export default function RegistrationForm() {
 
   return (
     <section id="register" className="py-20 bg-gradient-to-b from-white to-[#f5f8f5]">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         
-        {/* Form Container */}
-        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl overflow-hidden">
+        {/* Interactive Program / Pathway Selector */}
+        <ProgramSelector
+          currentMode={intakeMode}
+          onSelectMode={handleSelectMode}
+        />
+
+        {intakeMode === "autism-intake" ? (
+          <AutismIntakeForm />
+        ) : (
+          /* Form Container for Standard Enquiry */
+          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl overflow-hidden">
           
           {/* Header Banner */}
           <div className="relative bg-ridoh-navy p-6 sm:p-10 text-white">
@@ -593,6 +624,7 @@ export default function RegistrationForm() {
           </div>
 
         </div>
+        )}
 
       </div>
     </section>

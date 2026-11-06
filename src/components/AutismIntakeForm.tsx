@@ -1,0 +1,1672 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Image from "next/image";
+import {
+  FileText,
+  Download,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  ChevronRight,
+  ChevronLeft,
+  Upload,
+  X,
+  FileCheck,
+  ShieldCheck,
+  Calendar,
+  AlertTriangle,
+  RotateCcw,
+} from "lucide-react";
+import { AutismIntakeData, IntakeSubmissionResult } from "@/lib/autism-intake-types";
+
+const INITIAL_FORM_DATA: AutismIntakeData = {
+  // Section 1
+  parentFullName: "",
+  relationshipToChild: "",
+  whatsappNumber: "",
+  altPhoneNumber: "",
+  emailAddress: "",
+  countryOfResidence: "Nigeria",
+  stateCity: "",
+  preferredConsultation: "Online",
+
+  // Section 2
+  childFullName: "",
+  dateOfBirth: "",
+  currentAge: "",
+  sex: "",
+  currentWeight: "",
+  currentHeight: "",
+  attendsSchool: "",
+  primaryCaregiver: "",
+
+  // Section 3
+  autismDiagnosis: "",
+  diagnosingProfessional: "",
+  supportLevelCommunicated: "",
+  ageFirstNoticedDifferences: "",
+  previouslyMeetingMilestones: "",
+  lostSkills: "",
+  lostSkillsExplanation: "",
+  otherDiagnosedConditions: "",
+
+  // Section 4
+  speechPatterns: [],
+  speechDetails: "",
+  socialPatterns: [],
+  socialDetails: "",
+  behaviourPatterns: [],
+  behaviourDetails: "",
+
+  // Section 5
+  medicalConditions: [],
+  medicalDetails: "",
+  currentMedications: "",
+  currentSupplements: "",
+  knownAllergies: "",
+  primaryDoctorDetails: "",
+
+  // Section 6
+  typicalMeals: "",
+  preferredFoods: "",
+  refusedFoods: "",
+  selectiveDietExplanation: "",
+  dailyWaterIntake: "",
+  bowelHabits: "",
+  sleepRoutine: "",
+  screenTimeRoutine: "",
+
+  // Section 7
+  interventionsReceived: [],
+  currentInterventionsDetails: "",
+  helpfulInterventions: "",
+  unhelpfulInterventions: "",
+  previousAssessmentsList: "",
+
+  // Section 8
+  priorityAreas: [],
+  greatestConcern: "",
+  threeMonthGoals: "",
+  meaningfulProgressDefinition: "",
+
+  // Section 9
+  planImplementer: "",
+  canParticipateInCoaching: "Yes",
+  preferredReviewTimes: "",
+  hasReliableInternet: "Yes",
+  culturalPracticalConsiderations: "",
+  additionalCareNotes: "",
+
+  // Section 10
+  selectedDocumentTypes: [],
+
+  // Section 11
+  termsAcknowledged: false,
+  ackParentFullName: "",
+  typedSignature: "",
+  signatureDate: new Date().toISOString().slice(0, 10),
+};
+
+const SECTIONS = [
+  "1. Parent Info",
+  "2. Child Info",
+  "3. Diagnosis & History",
+  "4. Developmental Profile",
+  "5. Medical History",
+  "6. Nutrition & Routine",
+  "7. Interventions",
+  "8. Priorities & Goals",
+  "9. Family Support",
+  "10. Supporting Documents",
+  "11. Acknowledgement",
+];
+
+export default function AutismIntakeForm() {
+  const [formData, setFormData] = useState<AutismIntakeData>(INITIAL_FORM_DATA);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [files, setFiles] = useState<File[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [submissionResult, setSubmissionResult] = useState<IntakeSubmissionResult | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  // Auto-save & Restore draft from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("ridoh_autism_intake_draft");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setFormData((prev) => ({ ...prev, ...parsed }));
+      }
+    } catch {}
+  }, []);
+
+  const saveDraft = (updated: AutismIntakeData) => {
+    setFormData(updated);
+    try {
+      localStorage.setItem("ridoh_autism_intake_draft", JSON.stringify(updated));
+    } catch {}
+  };
+
+  const handleCheckboxToggle = (
+    fieldKey: keyof AutismIntakeData,
+    value: string
+  ) => {
+    const list = ((formData[fieldKey] as string[]) || []) as string[];
+    const nextList = list.includes(value)
+      ? list.filter((item) => item !== value)
+      : [...list, value];
+    saveDraft({ ...formData, [fieldKey]: nextList });
+  };
+
+  const validateCurrentStep = (): boolean => {
+    const errors: Record<string, string> = {};
+
+    if (currentStep === 0) {
+      if (!formData.parentFullName.trim()) errors.parentFullName = "Parent / Guardian name is required.";
+      if (!formData.whatsappNumber.trim()) errors.whatsappNumber = "WhatsApp phone number is required.";
+      if (!formData.relationshipToChild.trim()) errors.relationshipToChild = "Relationship to child is required.";
+    }
+
+    if (currentStep === 1) {
+      if (!formData.childFullName.trim()) errors.childFullName = "Child's full name is required.";
+      if (!formData.dateOfBirth) errors.dateOfBirth = "Child's date of birth is required.";
+      if (!formData.currentAge.trim()) errors.currentAge = "Child's current age is required.";
+    }
+
+    if (currentStep === 10) {
+      if (!formData.termsAcknowledged) errors.termsAcknowledged = "You must acknowledge program terms.";
+      if (!formData.typedSignature.trim()) errors.typedSignature = "Typed confirmation signature is required.";
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleNext = () => {
+    if (validateCurrentStep()) {
+      setCurrentStep((prev) => Math.min(prev + 1, SECTIONS.length - 1));
+      window.scrollTo({ top: document.getElementById("autism-intake-container")?.offsetTop || 0, behavior: "smooth" });
+    }
+  };
+
+  const handlePrev = () => {
+    setCurrentStep((prev) => Math.max(prev - 1, 0));
+    window.scrollTo({ top: document.getElementById("autism-intake-container")?.offsetTop || 0, behavior: "smooth" });
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const selectedList = Array.from(e.target.files);
+      const validFiles = selectedList.filter((f) => f.size <= 15 * 1024 * 1024);
+      setFiles((prev) => [...prev, ...validFiles]);
+    }
+  };
+
+  const removeFile = (index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateCurrentStep()) return;
+
+    setLoading(true);
+    setSubmissionResult(null);
+
+    try {
+      const submitPayload = new FormData();
+      submitPayload.append("data", JSON.stringify(formData));
+
+      files.forEach((file) => {
+        submitPayload.append("files", file);
+      });
+
+      const res = await fetch("/api/intake/autism", {
+        method: "POST",
+        body: submitPayload,
+      });
+
+      const data: IntakeSubmissionResult = await res.json();
+      setSubmissionResult(data);
+
+      if (data.success) {
+        localStorage.removeItem("ridoh_autism_intake_draft");
+      }
+    } catch (err: any) {
+      setSubmissionResult({
+        success: false,
+        message: "Network communication error. Please check your connection and retry.",
+        code: "NETWORK_ERROR",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // SUCCESS CONFIRMATION SCREEN
+  if (submissionResult && submissionResult.success) {
+    return (
+      <div className="bg-white rounded-3xl border border-emerald-200 shadow-xl p-8 sm:p-12 text-center max-w-3xl mx-auto space-y-6">
+        <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto shadow-sm">
+          <CheckCircle2 className="w-10 h-10 stroke-[2.5]" />
+        </div>
+
+        <div className="space-y-2">
+          <span className="text-xs font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+            Intake Completed &amp; Document Generated
+          </span>
+          <h3 className="text-2xl sm:text-3xl font-extrabold text-ridoh-navy">
+            Intake Successfully Submitted!
+          </h3>
+          <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
+            Thank you for completing the comprehensive intake form for{" "}
+            <span className="font-semibold text-slate-900">{formData.childFullName}</span>.
+            Your formal clinical intake file has been created.
+          </p>
+        </div>
+
+        {/* Reference details box */}
+        <div className="p-5 rounded-2xl bg-[#fafcfa] border border-emerald-200 text-xs text-left max-w-lg mx-auto space-y-2">
+          <div className="flex justify-between items-center py-1 border-b border-slate-100">
+            <span className="text-slate-500 font-medium">Intake Reference:</span>
+            <span className="font-mono font-bold text-ridoh-navy bg-slate-100 px-2 py-0.5 rounded">
+              {submissionResult.intakeId}
+            </span>
+          </div>
+          <div className="flex justify-between items-center py-1 border-b border-slate-100">
+            <span className="text-slate-500 font-medium">Program Selected:</span>
+            <span className="font-semibold text-slate-800">Premium Personalized Autism Care</span>
+          </div>
+          <div className="flex justify-between items-center py-1">
+            <span className="text-slate-500 font-medium">Program Fee / Duration:</span>
+            <span className="font-bold text-emerald-800">₦1,650,000 (3 Months)</span>
+          </div>
+        </div>
+
+        {/* Download Generated Documents */}
+        <div className="space-y-3 pt-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
+            Download Your Completed Intake Document
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            {submissionResult.pdfUrl && (
+              <a
+                href={submissionResult.pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-md transition-all"
+              >
+                <FileText className="w-4 h-4 text-emerald-300" />
+                <span>Download PDF Document</span>
+              </a>
+            )}
+            {submissionResult.docxUrl && (
+              <a
+                href={submissionResult.docxUrl}
+                download
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-bold text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 shadow-xs transition-all"
+              >
+                <Download className="w-4 h-4 text-emerald-800" />
+                <span>Download Editable Word (.DOCX)</span>
+              </a>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Your answers and uploaded attachments have been securely archived for the RIDOH clinical team.
+          </p>
+        </div>
+
+        <div className="pt-6 border-t border-slate-100 text-xs text-slate-600">
+          Our dedicated case coordinator will review your submitted history and reach out via WhatsApp at{" "}
+          <span className="font-semibold text-slate-900">{formData.whatsappNumber}</span> to confirm your consultation.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      id="autism-intake-container"
+      className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden"
+    >
+      {/* Banner */}
+      <div className="bg-ridoh-navy p-6 sm:p-8 text-white relative">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="space-y-1 text-center md:text-left">
+            <span className="inline-block px-3 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold uppercase tracking-wider text-white">
+              Clinical Digital Intake Form
+            </span>
+            <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+              Premium Personalized Autism Care Program
+            </h3>
+            <p className="text-xs text-slate-300">
+              Program Fee: <span className="text-emerald-300 font-bold">₦1,650,000</span> • Duration: <span className="font-semibold text-white">3 Months</span>
+            </p>
+          </div>
+
+          <div className="text-right text-xs bg-white/10 px-4 py-2 rounded-xl backdrop-blur-xs border border-white/15">
+            <span className="block text-slate-300">Progress</span>
+            <span className="text-base font-bold text-emerald-300">
+              Section {currentStep + 1} of {SECTIONS.length}
+            </span>
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="w-full bg-slate-700/60 rounded-full h-1.5 mt-6 overflow-hidden">
+          <div
+            className="bg-emerald-400 h-1.5 rounded-full transition-all duration-300"
+            style={{ width: `${((currentStep + 1) / SECTIONS.length) * 100}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Step Pills Navigation */}
+      <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 overflow-x-auto flex items-center gap-2 text-xs scrollbar-none">
+        {SECTIONS.map((name, idx) => (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => {
+              if (idx < currentStep || validateCurrentStep()) {
+                setCurrentStep(idx);
+              }
+            }}
+            className={`px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-all ${
+              idx === currentStep
+                ? "bg-ridoh-navy text-white font-bold shadow-xs"
+                : idx < currentStep
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-white text-slate-500 border border-slate-200"
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      {/* Main Form Body */}
+      <div className="p-6 sm:p-10">
+        <form onSubmit={handleSubmit} className="space-y-6">
+
+          {/* SECTION 1: PARENT / GUARDIAN INFORMATION */}
+          {currentStep === 0 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 1: Parent / Guardian Information
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Please provide primary parent or legal guardian contact details.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    1. Parent / Guardian Full Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.parentFullName}
+                    onChange={(e) => saveDraft({ ...formData, parentFullName: e.target.value })}
+                    placeholder="e.g. Maryam Adeleke"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                  {fieldErrors.parentFullName && (
+                    <p className="text-xs text-red-600 mt-1">{fieldErrors.parentFullName}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. Relationship to Child <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.relationshipToChild}
+                    onChange={(e) => saveDraft({ ...formData, relationshipToChild: e.target.value })}
+                    placeholder="e.g. Mother, Father, Guardian"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    3. WhatsApp Number (Include Country Code) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={formData.whatsappNumber}
+                    onChange={(e) => saveDraft({ ...formData, whatsappNumber: e.target.value })}
+                    placeholder="+234 801 234 5678"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                  {fieldErrors.whatsappNumber && (
+                    <p className="text-xs text-red-600 mt-1">{fieldErrors.whatsappNumber}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    4. Alternative Phone Number
+                  </label>
+                  <input
+                    type="tel"
+                    value={formData.altPhoneNumber || ""}
+                    onChange={(e) => saveDraft({ ...formData, altPhoneNumber: e.target.value })}
+                    placeholder="e.g. 0814 225 1274"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    5. Email Address
+                  </label>
+                  <input
+                    type="email"
+                    value={formData.emailAddress || ""}
+                    onChange={(e) => saveDraft({ ...formData, emailAddress: e.target.value })}
+                    placeholder="parent@example.com"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    6. Country of Residence
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.countryOfResidence}
+                    onChange={(e) => saveDraft({ ...formData, countryOfResidence: e.target.value })}
+                    placeholder="Nigeria"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    7. State / City
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.stateCity}
+                    onChange={(e) => saveDraft({ ...formData, stateCity: e.target.value })}
+                    placeholder="e.g. Ikeja, Lagos"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    8. Preferred Consultation Mode
+                  </label>
+                  <div className="grid grid-cols-2 gap-3 mt-1">
+                    {(["Physical", "Online"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => saveDraft({ ...formData, preferredConsultation: mode })}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                          formData.preferredConsultation === mode
+                            ? "bg-emerald-50 border-emerald-600 text-emerald-950"
+                            : "bg-white border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        {mode === "Physical" ? "🏢 Physical (Lagos Clinic)" : "💻 Online (Virtual Call)"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 2: CHILD'S INFORMATION */}
+          {currentStep === 1 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 2: Child’s Information
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Essential demographic details for clinical profiling.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    1. Child’s Full Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.childFullName}
+                    onChange={(e) => saveDraft({ ...formData, childFullName: e.target.value })}
+                    placeholder="e.g. Daniel Adeleke"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                  {fieldErrors.childFullName && (
+                    <p className="text-xs text-red-600 mt-1">{fieldErrors.childFullName}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. Date of Birth <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={formData.dateOfBirth}
+                    onChange={(e) => saveDraft({ ...formData, dateOfBirth: e.target.value })}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    3. Current Age <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.currentAge}
+                    onChange={(e) => saveDraft({ ...formData, currentAge: e.target.value })}
+                    placeholder="e.g. 4 years 2 months"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    4. Sex
+                  </label>
+                  <select
+                    value={formData.sex}
+                    onChange={(e) => saveDraft({ ...formData, sex: e.target.value as any })}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                  >
+                    <option value="">Select Sex</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    5. Current Weight (if known)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.currentWeight || ""}
+                    onChange={(e) => saveDraft({ ...formData, currentWeight: e.target.value })}
+                    placeholder="e.g. 18 kg"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    6. Current Height (if known)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.currentHeight || ""}
+                    onChange={(e) => saveDraft({ ...formData, currentHeight: e.target.value })}
+                    placeholder="e.g. 104 cm"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    7. Does the child attend school? If yes, state type
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.attendsSchool}
+                    onChange={(e) => saveDraft({ ...formData, attendsSchool: e.target.value })}
+                    placeholder="e.g. Yes - Mainstream nursery with shadow teacher / Not yet"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    8. Who is the child’s primary caregiver?
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.primaryCaregiver}
+                    onChange={(e) => saveDraft({ ...formData, primaryCaregiver: e.target.value })}
+                    placeholder="e.g. Mother and nanny"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 3: DIAGNOSIS & DEVELOPMENTAL HISTORY */}
+          {currentStep === 2 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 3: Diagnosis &amp; Developmental History
+                </h4>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  1. Has your child received an autism diagnosis?
+                </label>
+                <div className="flex flex-wrap gap-3">
+                  {(["Yes", "No", "Assessment pending"] as const).map((status) => (
+                    <label key={status} className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        name="autismDiagnosis"
+                        checked={formData.autismDiagnosis === status}
+                        onChange={() => saveDraft({ ...formData, autismDiagnosis: status })}
+                        className="text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{status}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. Who made the diagnosis / assessment, and when?
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.diagnosingProfessional || ""}
+                    onChange={(e) => saveDraft({ ...formData, diagnosingProfessional: e.target.value })}
+                    placeholder="e.g. Paediatric Neurologist at LUTH, March 2025"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    3. Level of support needs communicated
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.supportLevelCommunicated || ""}
+                    onChange={(e) => saveDraft({ ...formData, supportLevelCommunicated: e.target.value })}
+                    placeholder="e.g. Level 2, Moderate support, or Not specified"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  4. At what age did you first notice developmental differences?
+                </label>
+                <input
+                  type="text"
+                  value={formData.ageFirstNoticedDifferences}
+                  onChange={(e) => saveDraft({ ...formData, ageFirstNoticedDifferences: e.target.value })}
+                  placeholder="e.g. Around 18 months"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  5. Was your child previously meeting developmental milestones? Please describe.
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.previouslyMeetingMilestones}
+                  onChange={(e) => saveDraft({ ...formData, previouslyMeetingMilestones: e.target.value })}
+                  placeholder="Describe early babbling, walking, eye contact..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  6. Has your child lost any previously acquired skills?
+                </label>
+                <div className="flex gap-4 mb-2">
+                  {(["Yes", "No"] as const).map((opt) => (
+                    <label key={opt} className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        name="lostSkills"
+                        checked={formData.lostSkills === opt}
+                        onChange={() => saveDraft({ ...formData, lostSkills: opt })}
+                        className="text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+                {formData.lostSkills === "Yes" && (
+                  <textarea
+                    rows={2}
+                    value={formData.lostSkillsExplanation || ""}
+                    onChange={(e) => saveDraft({ ...formData, lostSkillsExplanation: e.target.value })}
+                    placeholder="Please explain what skills were lost and around what age..."
+                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  7. Other diagnosed conditions or developmental concerns
+                </label>
+                <input
+                  type="text"
+                  value={formData.otherDiagnosedConditions || ""}
+                  onChange={(e) => saveDraft({ ...formData, otherDiagnosedConditions: e.target.value })}
+                  placeholder="e.g. Speech delay, ADHD, sensory processing, none"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 4: CURRENT DEVELOPMENTAL PROFILE */}
+          {currentStep === 3 && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 4: Current Developmental Profile
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Select all patterns that apply to your child.
+                </p>
+              </div>
+
+              {/* A. Speech & Communication */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <h5 className="text-sm font-bold text-ridoh-navy">
+                  A. Speech &amp; Communication
+                </h5>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    "Does not use spoken words",
+                    "Uses single words",
+                    "Uses phrases / sentences",
+                    "Communicates basic needs",
+                    "Responds to name",
+                    "Follows simple instructions",
+                    "Points or uses gestures",
+                    "Uses AAC / communication device",
+                  ].map((opt) => (
+                    <label
+                      key={opt}
+                      className="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200/80 text-xs cursor-pointer hover:border-emerald-400"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.speechPatterns.includes(opt)}
+                        onChange={() => handleCheckboxToggle("speechPatterns", opt)}
+                        className="rounded text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={formData.speechDetails || ""}
+                  onChange={(e) => saveDraft({ ...formData, speechDetails: e.target.value })}
+                  placeholder="Additional details about communication..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                />
+              </div>
+
+              {/* B. Social Interaction */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <h5 className="text-sm font-bold text-ridoh-navy">
+                  B. Social Interaction
+                </h5>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    "Eye contact / shared attention",
+                    "Responds to social interaction",
+                    "Plays alongside / with other children",
+                    "Shows affection",
+                    "Shares interests with others",
+                    "Needs support with social interaction",
+                  ].map((opt) => (
+                    <label
+                      key={opt}
+                      className="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200/80 text-xs cursor-pointer hover:border-emerald-400"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.socialPatterns.includes(opt)}
+                        onChange={() => handleCheckboxToggle("socialPatterns", opt)}
+                        className="rounded text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={formData.socialDetails || ""}
+                  onChange={(e) => saveDraft({ ...formData, socialDetails: e.target.value })}
+                  placeholder="Additional details about social interaction..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                />
+              </div>
+
+              {/* C. Behaviour & Sensory Patterns */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <h5 className="text-sm font-bold text-ridoh-navy">
+                  C. Behaviour &amp; Sensory Patterns
+                </h5>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    "Frequent distress / meltdowns",
+                    "Repetitive movements or behaviours",
+                    "Sensitivity to sounds",
+                    "Sensitivity to light / touch / textures",
+                    "Difficulty with changes in routine",
+                    "Wandering / running away",
+                    "Aggression",
+                    "Self-injurious behaviour",
+                  ].map((opt) => (
+                    <label
+                      key={opt}
+                      className="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200/80 text-xs cursor-pointer hover:border-emerald-400"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.behaviourPatterns.includes(opt)}
+                        onChange={() => handleCheckboxToggle("behaviourPatterns", opt)}
+                        className="rounded text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+                <textarea
+                  rows={2}
+                  value={formData.behaviourDetails || ""}
+                  onChange={(e) => saveDraft({ ...formData, behaviourDetails: e.target.value })}
+                  placeholder="Please describe triggers, frequency, safety concerns or other observations..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 5: MEDICAL HISTORY & CURRENT HEALTH */}
+          {currentStep === 4 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 5: Medical History &amp; Current Health
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Select any historical or current health indicators.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {[
+                  "Seizures / convulsions",
+                  "Constipation",
+                  "Diarrhoea",
+                  "Bloating / abdominal discomfort",
+                  "Food allergy / intolerance",
+                  "Sleep difficulties",
+                  "Frequent infections",
+                  "Feeding difficulties",
+                  "Other diagnosed gastrointestinal condition",
+                  "Previous hospitalisation",
+                  "Previous surgery",
+                ].map((opt) => (
+                  <label
+                    key={opt}
+                    className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs cursor-pointer hover:border-emerald-400"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={formData.medicalConditions.includes(opt)}
+                      onChange={() => handleCheckboxToggle("medicalConditions", opt)}
+                      className="rounded text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>{opt}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  1. Details, including dates where known
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.medicalDetails || ""}
+                  onChange={(e) => saveDraft({ ...formData, medicalDetails: e.target.value })}
+                  placeholder="Provide specific details regarding any checked conditions..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. Current Medications (Name, Dose, Frequency, Reason)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.currentMedications || ""}
+                    onChange={(e) => saveDraft({ ...formData, currentMedications: e.target.value })}
+                    placeholder="List all prescription medications or write 'None'..."
+                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    3. Current Supplements / Herbal Products
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.currentSupplements || ""}
+                    onChange={(e) => saveDraft({ ...formData, currentSupplements: e.target.value })}
+                    placeholder="List vitamins, cod liver oil, probiotics, herbs..."
+                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    4. Known Allergies or Adverse Reactions
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.knownAllergies || ""}
+                    onChange={(e) => saveDraft({ ...formData, knownAllergies: e.target.value })}
+                    placeholder="e.g. Dairy, gluten, antibiotics, none"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    5. Primary Doctor / Specialist &amp; Contact (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.primaryDoctorDetails || ""}
+                    onChange={(e) => saveDraft({ ...formData, primaryDoctorDetails: e.target.value })}
+                    placeholder="e.g. Dr. Okafor (Paediatrician, Ikeja)"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 6: NUTRITION & DAILY ROUTINE */}
+          {currentStep === 5 && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 6: Nutrition &amp; Daily Routine
+                </h4>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  1. Describe a typical day of meals and snacks
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.typicalMeals}
+                  onChange={(e) => saveDraft({ ...formData, typicalMeals: e.target.value })}
+                  placeholder="Breakfast, lunch, dinner, snacks..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. Foods the child prefers
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.preferredFoods}
+                    onChange={(e) => saveDraft({ ...formData, preferredFoods: e.target.value })}
+                    placeholder="e.g. Rice, chicken, crunchy textures..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    3. Foods the child refuses or avoids
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.refusedFoods}
+                    onChange={(e) => saveDraft({ ...formData, refusedFoods: e.target.value })}
+                    placeholder="e.g. Vegetables, slippery foods, meats..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  4. Does the child have a restricted or selective diet? Please explain
+                </label>
+                <input
+                  type="text"
+                  value={formData.selectiveDietExplanation || ""}
+                  onChange={(e) => saveDraft({ ...formData, selectiveDietExplanation: e.target.value })}
+                  placeholder="e.g. Very selective, accepts less than 10 foods..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    5. Typical daily water intake (if known)
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.dailyWaterIntake || ""}
+                    onChange={(e) => saveDraft({ ...formData, dailyWaterIntake: e.target.value })}
+                    placeholder="e.g. 500ml, 1 litre, drinks mostly juices..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    6. Bowel movement frequency and any concerns
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.bowelHabits}
+                    onChange={(e) => saveDraft({ ...formData, bowelHabits: e.target.value })}
+                    placeholder="e.g. Daily, every 3 days (straining), loose stools..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    7. Usual bedtime, wake-up time and total sleep
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.sleepRoutine}
+                    onChange={(e) => saveDraft({ ...formData, sleepRoutine: e.target.value })}
+                    placeholder="e.g. Sleep at 10pm, wake at 6am (wakes during night)"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    8. Physical activity / play and screen-time routine
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.screenTimeRoutine}
+                    onChange={(e) => saveDraft({ ...formData, screenTimeRoutine: e.target.value })}
+                    placeholder="e.g. Outdoor play 1hr, tablet screen time 2hrs/day"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 7: PREVIOUS & CURRENT INTERVENTIONS */}
+          {currentStep === 6 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 7: Previous &amp; Current Interventions
+                </h4>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-2">
+                  Select all services or interventions received:
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    "Speech and language therapy",
+                    "Occupational therapy",
+                    "Behavioural / developmental support",
+                    "Physiotherapy",
+                    "Feeding therapy",
+                    "Medical treatment",
+                    "Nutritional support",
+                    "Other",
+                  ].map((opt) => (
+                    <label
+                      key={opt}
+                      className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs cursor-pointer hover:border-emerald-400"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.interventionsReceived.includes(opt)}
+                        onChange={() => handleCheckboxToggle("interventionsReceived", opt)}
+                        className="rounded text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  1. Current services &amp; how often received
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.currentInterventionsDetails || ""}
+                  onChange={(e) => saveDraft({ ...formData, currentInterventionsDetails: e.target.value })}
+                  placeholder="e.g. Speech therapy 2x weekly, OT once weekly..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. What has been helpful so far?
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.helpfulInterventions || ""}
+                    onChange={(e) => saveDraft({ ...formData, helpfulInterventions: e.target.value })}
+                    placeholder="Strategies or therapies that produced progress..."
+                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    3. What has not been helpful or caused concern?
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.unhelpfulInterventions || ""}
+                    onChange={(e) => saveDraft({ ...formData, unhelpfulInterventions: e.target.value })}
+                    placeholder="Approaches that caused distress or had no effect..."
+                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  4. Previous assessments or investigations (List available reports)
+                </label>
+                <input
+                  type="text"
+                  value={formData.previousAssessmentsList || ""}
+                  onChange={(e) => saveDraft({ ...formData, previousAssessmentsList: e.target.value })}
+                  placeholder="e.g. Audiology hearing test (normal), EEG (normal), CARS assessment..."
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 8: PARENT’S PRIORITIES & GOALS */}
+          {currentStep === 7 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 8: Parent’s Priorities &amp; Goals
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Select the areas that matter most to your family (goals for support &amp; monitoring, not guaranteed outcomes).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {[
+                  "Functional communication",
+                  "Understanding / following instructions",
+                  "Social engagement",
+                  "Sleep routine",
+                  "Feeding / nutritional variety",
+                  "Digestive comfort / regularity",
+                  "Emotional and behavioural regulation",
+                  "Daily living skills / independence",
+                  "School participation",
+                  "Other",
+                ].map((opt) => (
+                  <label
+                    key={opt}
+                    className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs cursor-pointer hover:border-emerald-400"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={formData.priorityAreas.includes(opt)}
+                      onChange={() => handleCheckboxToggle("priorityAreas", opt)}
+                      className="rounded text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>{opt}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  1. What is your greatest concern at present?
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.greatestConcern}
+                  onChange={(e) => saveDraft({ ...formData, greatestConcern: e.target.value })}
+                  placeholder="Share your primary worry or daily struggle..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  2. What are the three most important goals for the next three months?
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.threeMonthGoals}
+                  onChange={(e) => saveDraft({ ...formData, threeMonthGoals: e.target.value })}
+                  placeholder="1. Improved eye contact and words&#10;2. Better sleep and less meltdowns&#10;3. Regular daily bowel movements..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  3. What changes would you consider meaningful progress for your child?
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.meaningfulProgressDefinition}
+                  onChange={(e) => saveDraft({ ...formData, meaningfulProgressDefinition: e.target.value })}
+                  placeholder="Specific observable changes that would bring relief to your family..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 9: FAMILY SUPPORT & PROGRAM PARTICIPATION */}
+          {currentStep === 8 && (
+            <div className="space-y-5 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 9: Family Support &amp; Program Participation
+                </h4>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    1. Who will implement or support the child’s day-to-day care plan?
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.planImplementer}
+                    onChange={(e) => saveDraft({ ...formData, planImplementer: e.target.value })}
+                    placeholder="e.g. Mother with support from father"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    2. Can a parent / caregiver participate in coaching sessions?
+                  </label>
+                  <div className="flex gap-4 mt-2">
+                    {(["Yes", "No"] as const).map((opt) => (
+                      <label key={opt} className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                        <input
+                          type="radio"
+                          name="canParticipateInCoaching"
+                          checked={formData.canParticipateInCoaching === opt}
+                          onChange={() => saveDraft({ ...formData, canParticipateInCoaching: opt })}
+                          className="text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    3. Preferred days / times for virtual reviews
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.preferredReviewTimes}
+                    onChange={(e) => saveDraft({ ...formData, preferredReviewTimes: e.target.value })}
+                    placeholder="e.g. Saturday mornings, or Tuesday evenings"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    4. Do you have reliable internet access for virtual support?
+                  </label>
+                  <div className="flex gap-4 mt-2">
+                    {(["Yes", "No"] as const).map((opt) => (
+                      <label key={opt} className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                        <input
+                          type="radio"
+                          name="hasReliableInternet"
+                          checked={formData.hasReliableInternet === opt}
+                          onChange={() => saveDraft({ ...formData, hasReliableInternet: opt })}
+                          className="text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  5. Cultural, dietary, accessibility or practical considerations we should know
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.culturalPracticalConsiderations || ""}
+                  onChange={(e) => saveDraft({ ...formData, culturalPracticalConsiderations: e.target.value })}
+                  placeholder="Dietary traditions, religious preferences, work schedules..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                  6. Anything else you would like the care team to understand?
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.additionalCareNotes || ""}
+                  onChange={(e) => saveDraft({ ...formData, additionalCareNotes: e.target.value })}
+                  placeholder="Any other pertinent clinical or family information..."
+                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* SECTION 10: SUPPORTING DOCUMENTS */}
+          {currentStep === 9 && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 10: Supporting Documents
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Please share copies where available. Do not delay submitting this form if some documents are unavailable.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase mb-2">
+                  Check available documents you have or are uploading:
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    "Diagnostic / developmental assessment",
+                    "Medical summary",
+                    "Recent laboratory / investigation results",
+                    "Therapy reports",
+                    "Medication / supplement list",
+                    "Growth records",
+                    "Other relevant records",
+                  ].map((opt) => (
+                    <label
+                      key={opt}
+                      className="flex items-center gap-2.5 p-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs cursor-pointer hover:border-emerald-400"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={formData.selectedDocumentTypes.includes(opt)}
+                        onChange={() => handleCheckboxToggle("selectedDocumentTypes", opt)}
+                        className="rounded text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Upload Zone */}
+              <div className="p-6 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-center hover:border-emerald-500 transition-colors">
+                <Upload className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                <p className="text-xs font-bold text-slate-800">
+                  Click to upload or drag &amp; drop supporting documents
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Accepted formats: PDF, DOCX, JPG, PNG (Max 15MB per file)
+                </p>
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.docx,.doc,.jpg,.jpeg,.png"
+                  onChange={handleFileUpload}
+                  className="mt-3 text-xs block mx-auto text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200 cursor-pointer"
+                />
+              </div>
+
+              {/* Uploaded File List */}
+              {files.length > 0 && (
+                <div className="space-y-2">
+                  <span className="text-xs font-bold text-slate-700 block">
+                    Attached Files ({files.length}):
+                  </span>
+                  {files.map((file, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-slate-200 text-xs"
+                    >
+                      <div className="flex items-center gap-2 truncate">
+                        <FileCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                        <span className="font-medium text-slate-800 truncate">{file.name}</span>
+                        <span className="text-slate-400 text-[10px]">
+                          ({Math.round(file.size / 1024)} KB)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFile(idx)}
+                        className="text-red-500 hover:text-red-700 p-1"
+                        aria-label="Remove file"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 11: PROGRAM INFORMATION & ACKNOWLEDGEMENT */}
+          {currentStep === 10 && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  Section 11: Program Information &amp; Acknowledgement
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Please review the terms of engagement and provide typed confirmation.
+                </p>
+              </div>
+
+              {/* Terms Callout */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2 leading-relaxed">
+                <p className="font-bold text-ridoh-navy">
+                  Program Conditions &amp; Clinical Boundaries:
+                </p>
+                <ul className="list-disc pl-5 space-y-1 text-slate-600">
+                  <li>The Premium Personalized Autism Care Program is a three-month support program with a fee of ₦1,650,000.</li>
+                  <li>Program components include comprehensive intake assessment, an individualized three-phase care plan, individual nutrition guidance, parent coaching, a dedicated case coordinator, progress reports and priority virtual support.</li>
+                  <li>Therapy, laboratory tests, external specialist consultations, specialist fees and shipping are quoted separately where applicable.</li>
+                  <li>The care plan is prepared after appropriate assessment and may be adjusted according to the child’s needs and progress.</li>
+                  <li>The program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.</li>
+                  <li>No cure or specific clinical outcome is promised. Progress varies between children.</li>
+                  <li>I will provide accurate and complete information, including the child’s medications, supplements, allergies and relevant medical history.</li>
+                </ul>
+              </div>
+
+              {/* Checkbox Acknowledge */}
+              <div>
+                <label className="flex items-start gap-3 cursor-pointer group">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={formData.termsAcknowledged}
+                    onChange={(e) => saveDraft({ ...formData, termsAcknowledged: e.target.checked })}
+                    className="mt-1 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-slate-800 leading-relaxed">
+                    I have read, understood and accept all the program conditions, fee structure, and clinical boundaries stated above. <span className="text-red-500">*</span>
+                  </span>
+                </label>
+                {fieldErrors.termsAcknowledged && (
+                  <p className="text-xs text-red-600 mt-1">{fieldErrors.termsAcknowledged}</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Parent / Guardian Full Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.ackParentFullName || formData.parentFullName}
+                    onChange={(e) => saveDraft({ ...formData, ackParentFullName: e.target.value })}
+                    placeholder="Full name as typed confirmation"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Typed Signature (Confirmation) <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.typedSignature}
+                    onChange={(e) => saveDraft({ ...formData, typedSignature: e.target.value })}
+                    placeholder="Type your full legal name here"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-serif italic"
+                  />
+                  {fieldErrors.typedSignature && (
+                    <p className="text-xs text-red-600 mt-1">{fieldErrors.typedSignature}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Emergency Callout */}
+              <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                <div className="text-xs text-red-900 leading-relaxed">
+                  <span className="font-bold">IMPORTANT MEDICAL NOTICE:</span> If your child has a seizure, sudden loss of skills, serious feeding or hydration problem, breathing difficulty, or another urgent medical concern, seek prompt care from an appropriately qualified health professional or emergency service. Do not stop prescribed treatment without speaking with the prescriber.
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Submission Failure Alert */}
+          {submissionResult && !submissionResult.success && (
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 flex items-center gap-3 text-xs text-red-900">
+              <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+              <span>{submissionResult.message}</span>
+            </div>
+          )}
+
+          {/* Stepper Navigation Buttons */}
+          <div className="pt-6 border-t border-slate-200 flex items-center justify-between">
+            {currentStep > 0 ? (
+              <button
+                type="button"
+                onClick={handlePrev}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span>Previous Section</span>
+              </button>
+            ) : (
+              <div />
+            )}
+
+            {currentStep < SECTIONS.length - 1 ? (
+              <button
+                type="button"
+                onClick={handleNext}
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-sm transition-all"
+              >
+                <span>Continue to {SECTIONS[currentStep + 1]}</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center gap-2 px-8 py-3 rounded-xl text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-400 shadow-md transition-all"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Generating Documents &amp; Submitting...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileCheck className="w-4 h-4 text-emerald-200" />
+                    <span>Submit Intake &amp; Generate Documents</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+
+        </form>
+      </div>
+    </div>
+  );
+}

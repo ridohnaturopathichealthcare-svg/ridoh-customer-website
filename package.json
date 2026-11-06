@@ -9,9 +9,12 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@types/pdfkit": "^0.17.7",
+    "docx": "^9.15.2",
     "googleapis": "^144.0.0",
     "lucide-react": "^0.460.0",
     "next": "^14.2.18",
+    "pdfkit": "^0.20.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
