@@ -24,13 +24,42 @@ export function getStaffSecret(): string | null {
 
 /**
  * Checks if Netlify Blobs is available in the current runtime environment.
+ * Evaluates configured site credentials, Netlify runtime environment context,
+ * or verifies dynamic store initialization.
  */
 export function isNetlifyBlobsActive(): boolean {
-  return (
+  // 1. Explicit credentials configured (via Netlify UI or env vars)
+  const siteID = process.env.NETLIFY_SITE_ID || process.env.SITE_ID;
+  const token = process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_API_TOKEN;
+  if (siteID && token) {
+    return true;
+  }
+
+  // 2. Netlify runtime environment indicators (Lambda, Blobs context, or Netlify build)
+  const isNetlifyEnv =
+    process.env.NETLIFY === "true" ||
     Boolean(process.env.NETLIFY) ||
     Boolean(process.env.NETLIFY_BLOBS_CONTEXT) ||
-    (Boolean(process.env.NETLIFY_SITE_ID) && Boolean(process.env.NETLIFY_AUTH_TOKEN))
-  );
+    Boolean((globalThis as any).netlifyBlobsContext) ||
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) ||
+    Boolean(process.env.LAMBDA_TASK_ROOT);
+
+  if (isNetlifyEnv) {
+    try {
+      const store = getBlobsStore();
+      return Boolean(store);
+    } catch {
+      return false;
+    }
+  }
+
+  // 3. Fallback: attempt to probe store directly
+  try {
+    const store = getBlobsStore();
+    return Boolean(store);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -64,13 +93,18 @@ const LOCAL_STORAGE_ROOT = getLocalFallbackDir();
 
 /**
  * Gets the persistent Netlify Blobs store.
+ * Supports both automatic Netlify runtime environment injection
+ * and explicit site/token credentials.
  */
 function getBlobsStore() {
-  if (process.env.NETLIFY_SITE_ID && process.env.NETLIFY_AUTH_TOKEN) {
+  const siteID = process.env.NETLIFY_SITE_ID || process.env.SITE_ID;
+  const token = process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_API_TOKEN;
+
+  if (siteID && token) {
     return getStore({
       name: "ridoh-autism-intakes",
-      siteID: process.env.NETLIFY_SITE_ID,
-      token: process.env.NETLIFY_AUTH_TOKEN,
+      siteID,
+      token,
       consistency: "strong",
     });
   }

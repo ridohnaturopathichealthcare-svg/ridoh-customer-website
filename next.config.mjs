@@ -6,6 +6,9 @@ const nextConfig = {
   },
   experimental: {
     serverComponentsExternalPackages: ["pdfkit", "@netlify/blobs"],
+    outputFileTracingIncludes: {
+      "/api/**/*": ["./node_modules/pdfkit/js/data/**/*"],
+    },
   },
 };
 

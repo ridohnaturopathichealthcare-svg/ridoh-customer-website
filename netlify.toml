@@ -4,6 +4,16 @@
 
 [build.environment]
   NODE_VERSION = "20"
+  NETLIFY = "true"
+
+[functions]
+  included_files = [
+    "node_modules/pdfkit/js/data/**/*",
+    "node_modules/pdfkit/js/standard-fonts/**/*"
+  ]
+
+[functions.environment]
+  NETLIFY = "true"
 
 [[plugins]]
   package = "@netlify/plugin-nextjs"

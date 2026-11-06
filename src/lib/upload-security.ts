@@ -118,8 +118,9 @@ const EMBEDDED_THREAT_PATTERNS = [
   Buffer.from("cmd.exe", "ascii"),
 ];
 
-export const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB per file
-export const MAX_BATCH_SIZE = 30 * 1024 * 1024; // 30MB total
+// Serverless request payload constraints (Netlify Functions have a 6MB execution payload limit)
+export const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4MB per file
+export const MAX_BATCH_SIZE = 4.5 * 1024 * 1024; // 4.5MB total batch limit
 
 /**
  * Validates uploaded file content, size, detects embedded malicious payloads,

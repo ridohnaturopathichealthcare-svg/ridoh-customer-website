@@ -250,8 +250,22 @@ export default function AutismIntakeForm() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files) {
       const selectedList = Array.from(e.target.files);
-      const validFiles = selectedList.filter((f) => f.size <= 15 * 1024 * 1024);
-      setFiles((prev) => [...prev, ...validFiles]);
+      const oversized = selectedList.filter((f) => f.size > 4 * 1024 * 1024);
+      if (oversized.length > 0) {
+        alert(
+          `Attachment "${oversized[0].name}" exceeds the 4MB limit. For larger evaluation files or video recordings, please share them directly with our clinical team via WhatsApp.`
+        );
+      }
+      const validFiles = selectedList.filter((f) => f.size <= 4 * 1024 * 1024);
+      setFiles((prev) => {
+        const combined = [...prev, ...validFiles];
+        const totalSize = combined.reduce((acc, f) => acc + f.size, 0);
+        if (totalSize > 4.5 * 1024 * 1024) {
+          alert("Total attachment size exceeds the 4.5MB batch limit. Please remove some attachments or send them via WhatsApp.");
+          return prev;
+        }
+        return combined;
+      });
     }
   };
 
@@ -279,7 +293,23 @@ export default function AutismIntakeForm() {
         body: submitPayload,
       });
 
-      const data: IntakeSubmissionResult = await res.json();
+      let data: IntakeSubmissionResult;
+      const contentType = res.headers.get("content-type") || "";
+
+      if (contentType.includes("application/json")) {
+        data = await res.json();
+      } else {
+        const rawText = await res.text();
+        data = {
+          success: false,
+          message:
+            rawText && rawText.length < 250 && !rawText.includes("<!DOCTYPE")
+              ? rawText
+              : `Server returned HTTP ${res.status}. Please check your connection or reach RIDOH via WhatsApp.`,
+          code: `HTTP_${res.status}`,
+        };
+      }
+
       setSubmissionResult(data);
 
       if (data.success) {
@@ -292,7 +322,10 @@ export default function AutismIntakeForm() {
     } catch (err: any) {
       setSubmissionResult({
         success: false,
-        message: "Network communication error. Please check your connection and retry.",
+        message:
+          err?.message && !err.message.includes("JSON")
+            ? `Submission error: ${err.message}. Please check your connection or contact RIDOH via WhatsApp.`
+            : "Network communication error. Please check your connection and retry or reach RIDOH on WhatsApp.",
         code: "NETWORK_ERROR",
       });
     } finally {
