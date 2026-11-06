@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import fs from "fs";
-import path from "path";
 import { AutismIntakeData, IntakeSubmissionResult } from "@/lib/autism-intake-types";
 import {
   generateIntakeReference,
   generateDownloadToken,
   saveIntakeRecord,
-  getIntakeDir,
-  getAttachmentsDir,
+  saveIntakeFile,
+  logAuditAccess,
 } from "@/lib/autism-intake-storage";
+import { validateUploadedFile, MAX_BATCH_SIZE } from "@/lib/upload-security";
 import { generateIntakeDocx } from "@/lib/generate-intake-docx";
 import { generateIntakePdf } from "@/lib/generate-intake-pdf";
 
@@ -27,13 +26,6 @@ export async function POST(req: NextRequest) {
 
     const intakeId = generateIntakeReference();
     const downloadToken = generateDownloadToken();
-    const intakeDir = getIntakeDir(intakeId);
-    const attachmentsDir = getAttachmentsDir(intakeId);
-
-    // Create directories
-    if (!fs.existsSync(attachmentsDir)) {
-      fs.mkdirSync(attachmentsDir, { recursive: true });
-    }
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
@@ -46,30 +38,62 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      data = JSON.parse(rawJson) as AutismIntakeData;
+      try {
+        data = JSON.parse(rawJson) as AutismIntakeData;
+      } catch {
+        return NextResponse.json(
+          { success: false, message: "Corrupted intake JSON payload", code: "INVALID_JSON" },
+          { status: 400 }
+        );
+      }
 
-      // Handle attached files
+      // Handle attached files with content verification
       const files = formData.getAll("files") as File[];
+      let totalBatchSize = 0;
+
       for (const file of files) {
         if (file && typeof file.name === "string" && file.size > 0) {
-          // File size limit: 15MB
-          if (file.size > 15 * 1024 * 1024) {
-            continue; // Skip oversized files
+          totalBatchSize += file.size;
+          if (totalBatchSize > MAX_BATCH_SIZE) {
+            return NextResponse.json(
+              {
+                success: false,
+                message: "Total upload batch size exceeds the 30MB limit.",
+                code: "BATCH_TOO_LARGE",
+              },
+              { status: 400 }
+            );
           }
 
-          const originalName = path.basename(file.name);
-          const sanitizedOriginalName = originalName.replace(/[^A-Za-z0-9._-]/g, "_");
-          const savedName = `${Date.now()}-${sanitizedOriginalName}`;
-          const filePath = path.join(attachmentsDir, savedName);
+          const arrayBuffer = await file.arrayBuffer();
+          const fileBuffer = Buffer.from(arrayBuffer);
 
-          const bytes = await file.arrayBuffer();
-          fs.writeFileSync(filePath, Buffer.from(bytes));
+          // Deep binary validation (magic numbers, extension, safe name)
+          const validation = validateUploadedFile(file.name, fileBuffer);
+          if (!validation.valid) {
+            return NextResponse.json(
+              {
+                success: false,
+                message: `Attachment validation error for '${file.name}': ${validation.error}`,
+                code: "FILE_VALIDATION_ERROR",
+              },
+              { status: 400 }
+            );
+          }
+
+          // Save to persistent storage
+          await saveIntakeFile(
+            intakeId,
+            validation.safeStorageName!,
+            fileBuffer,
+            validation.detectedType!
+          );
 
           uploadedAttachments.push({
-            originalName,
-            savedName,
+            originalName: validation.sanitizedOriginalName!,
+            savedName: validation.safeStorageName!,
             size: file.size,
-            mimeType: file.type || "application/octet-stream",
+            mimeType: validation.detectedType!,
           });
         }
       }
@@ -78,7 +102,7 @@ export async function POST(req: NextRequest) {
       data = (await req.json()) as AutismIntakeData;
     }
 
-    // Server-side validation
+    // Server-side validation of mandatory fields
     const errors: Record<string, string> = {};
     if (!data.parentFullName || data.parentFullName.trim().length < 2) {
       errors.parentFullName = "Parent / Guardian full name is required.";
@@ -121,16 +145,28 @@ export async function POST(req: NextRequest) {
 
     // 1. Generate DOCX
     const docxBuffer = await generateIntakeDocx(data);
-    const docxPath = path.join(intakeDir, `${intakeId}-intake.docx`);
-    fs.writeFileSync(docxPath, docxBuffer);
+    await saveIntakeFile(
+      intakeId,
+      `${intakeId}-intake.docx`,
+      docxBuffer,
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    );
 
     // 2. Generate PDF
     const pdfBuffer = await generateIntakePdf(data);
-    const pdfPath = path.join(intakeDir, `${intakeId}-intake.pdf`);
-    fs.writeFileSync(pdfPath, pdfBuffer);
+    await saveIntakeFile(intakeId, `${intakeId}-intake.pdf`, pdfBuffer, "application/pdf");
 
-    // 3. Save structured metadata record
+    // 3. Save structured metadata record in persistent storage
     await saveIntakeRecord(intakeId, data, downloadToken);
+
+    // Audit log submission
+    await logAuditAccess({
+      intakeId,
+      action: "INTAKE_SUBMISSION_COMPLETED",
+      actor: "PARENT",
+      status: "SUCCESS",
+      clientIp: req.headers.get("x-forwarded-for") || undefined,
+    });
 
     const docxUrl = `/api/intake/download?id=${intakeId}&token=${downloadToken}&format=docx`;
     const pdfUrl = `/api/intake/download?id=${intakeId}&token=${downloadToken}&format=pdf`;
@@ -147,7 +183,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(result, { status: 200 });
   } catch (err: any) {
-    console.error("Autism Intake Submission Error:", err);
+    // Log sanitized error without leaking customer or child medical data
+    console.error("Autism Intake Submission Error:", err?.message || "Unknown error");
     return NextResponse.json(
       {
         success: false,

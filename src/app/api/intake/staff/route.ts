@@ -2,30 +2,65 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   listIntakesForStaff,
   getIntakeRecord,
+  sanitizeIntakeId,
+  secureTimingSafeCompare,
+  generateStaffDownloadTicket,
+  logAuditAccess,
 } from "@/lib/autism-intake-storage";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const clientIp = req.headers.get("x-forwarded-for") || undefined;
+
   try {
     const { searchParams } = new URL(req.url);
-    const token =
-      searchParams.get("token") || req.headers.get("x-staff-token");
     const id = searchParams.get("id");
 
-    const staffSecret =
-      process.env.STAFF_INTAKE_TOKEN || "RIDOH-STAFF-SECURE-2026";
+    // Secure authentication extraction (Authorization Bearer or Header preferred)
+    const authHeader = req.headers.get("authorization");
+    let token: string | null = null;
 
-    if (!token || token !== staffSecret) {
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      token = authHeader.substring(7).trim();
+    } else if (req.headers.get("x-ridoh-staff-token")) {
+      token = req.headers.get("x-ridoh-staff-token");
+    } else if (req.headers.get("x-staff-token")) {
+      token = req.headers.get("x-staff-token");
+    } else if (searchParams.get("token")) {
+      // Fallback for direct browser access, though headers are strongly recommended
+      token = searchParams.get("token");
+    }
+
+    const staffSecret = process.env.STAFF_INTAKE_TOKEN || "RIDOH-STAFF-SECURE-2026";
+
+    // Timing-safe authorization check
+    if (!token || !secureTimingSafeCompare(token, staffSecret)) {
+      await logAuditAccess({
+        action: "STAFF_UNAUTHORIZED_ACCESS_ATTEMPT",
+        actor: "UNAUTHENTICATED",
+        status: "DENIED",
+        clientIp,
+      });
+
       return NextResponse.json(
-        { success: false, message: "Unauthorized staff access." },
-        { status: 401 }
+        {
+          success: false,
+          message: "Unauthorized. Valid staff authentication credentials required.",
+        },
+        {
+          status: 401,
+          headers: {
+            "WWW-Authenticate": 'Bearer realm="RIDOH Clinical Staff Portal"',
+          },
+        }
       );
     }
 
+    // View specific intake details
     if (id) {
-      const sanitizedId = id.replace(/[^A-Za-z0-9_-]/g, "");
-      const record = getIntakeRecord(sanitizedId);
+      const sanitizedId = sanitizeIntakeId(id);
+      const record = await getIntakeRecord(sanitizedId);
 
       if (!record) {
         return NextResponse.json(
@@ -34,18 +69,30 @@ export async function GET(req: NextRequest) {
         );
       }
 
+      await logAuditAccess({
+        intakeId: sanitizedId,
+        action: "STAFF_VIEW_RECORD",
+        actor: "STAFF",
+        status: "SUCCESS",
+        clientIp,
+      });
+
+      // Issue a secure, short-lived HMAC download ticket for direct browser links
+      // so the staff secret is NEVER exposed in download query strings!
+      const staffTicket = generateStaffDownloadTicket(sanitizedId);
+
       return NextResponse.json({
         success: true,
         intakeId: sanitizedId,
         createdAt: record.createdAt,
         data: record.data,
         downloads: {
-          docx: `/api/intake/download?id=${sanitizedId}&token=${token}&format=docx`,
-          pdf: `/api/intake/download?id=${sanitizedId}&token=${token}&format=pdf`,
+          docx: `/api/intake/download?id=${sanitizedId}&staffTicket=${staffTicket}&format=docx`,
+          pdf: `/api/intake/download?id=${sanitizedId}&staffTicket=${staffTicket}&format=pdf`,
           attachments: (record.data.attachmentsList || []).map((att) => ({
             name: att.originalName,
             size: att.size,
-            url: `/api/intake/download?id=${sanitizedId}&token=${token}&format=attachment&file=${encodeURIComponent(
+            url: `/api/intake/download?id=${sanitizedId}&staffTicket=${staffTicket}&format=attachment&file=${encodeURIComponent(
               att.savedName
             )}`,
           })),
@@ -53,17 +100,25 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // List all
-    const allIntakes = listIntakesForStaff();
+    // List all intakes
+    const allIntakes = await listIntakesForStaff();
+
+    await logAuditAccess({
+      action: "STAFF_LIST_INTAKES",
+      actor: "STAFF",
+      status: "SUCCESS",
+      clientIp,
+    });
+
     return NextResponse.json({
       success: true,
       count: allIntakes.length,
       intakes: allIntakes,
     });
   } catch (err: any) {
-    console.error("Staff API error:", err);
+    console.error("Staff API error:", err?.message || "Unknown error");
     return NextResponse.json(
-      { success: false, message: "Server error occurred." },
+      { success: false, message: "Internal server error occurred." },
       { status: 500 }
     );
   }

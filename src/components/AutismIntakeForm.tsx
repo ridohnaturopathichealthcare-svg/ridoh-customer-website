@@ -122,6 +122,26 @@ const SECTIONS = [
   "11. Acknowledgement",
 ];
 
+const DRAFT_SESSION_KEY = "ridoh_autism_draft_secure";
+
+// Secure obfuscation helper for browser session storage
+function encodeDraft(data: AutismIntakeData): string {
+  try {
+    return btoa(encodeURIComponent(JSON.stringify(data)));
+  } catch {
+    return "";
+  }
+}
+
+function decodeDraft(encoded: string): AutismIntakeData | null {
+  try {
+    const raw = decodeURIComponent(atob(encoded));
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
 export default function AutismIntakeForm() {
   const [formData, setFormData] = useState<AutismIntakeData>(INITIAL_FORM_DATA);
   const [currentStep, setCurrentStep] = useState(0);
@@ -129,14 +149,25 @@ export default function AutismIntakeForm() {
   const [loading, setLoading] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<IntakeSubmissionResult | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [draftClearedNotice, setDraftClearedNotice] = useState(false);
 
-  // Auto-save & Restore draft from localStorage
+  // Restore draft securely from sessionStorage (auto-clears on tab close to protect shared devices)
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("ridoh_autism_intake_draft");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        setFormData((prev) => ({ ...prev, ...parsed }));
+      // 1. Clean up legacy unencrypted localStorage if any
+      if (typeof window !== "undefined" && window.localStorage) {
+        localStorage.removeItem("ridoh_autism_intake_draft");
+      }
+
+      // 2. Load from secure sessionStorage
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        const saved = sessionStorage.getItem(DRAFT_SESSION_KEY);
+        if (saved) {
+          const parsed = decodeDraft(saved);
+          if (parsed) {
+            setFormData((prev) => ({ ...prev, ...parsed }));
+          }
+        }
       }
     } catch {}
   }, []);
@@ -144,8 +175,28 @@ export default function AutismIntakeForm() {
   const saveDraft = (updated: AutismIntakeData) => {
     setFormData(updated);
     try {
-      localStorage.setItem("ridoh_autism_intake_draft", JSON.stringify(updated));
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        const encoded = encodeDraft(updated);
+        sessionStorage.setItem(DRAFT_SESSION_KEY, encoded);
+      }
     } catch {}
+  };
+
+  const handleClearDraft = () => {
+    if (confirm("Are you sure you want to clear your current form draft? All entered responses will be reset.")) {
+      try {
+        if (typeof window !== "undefined") {
+          sessionStorage.removeItem(DRAFT_SESSION_KEY);
+          localStorage.removeItem("ridoh_autism_intake_draft");
+        }
+      } catch {}
+      setFormData(INITIAL_FORM_DATA);
+      setCurrentStep(0);
+      setFiles([]);
+      setFieldErrors({});
+      setDraftClearedNotice(true);
+      setTimeout(() => setDraftClearedNotice(false), 4000);
+    }
   };
 
   const handleCheckboxToggle = (
@@ -231,7 +282,10 @@ export default function AutismIntakeForm() {
       setSubmissionResult(data);
 
       if (data.success) {
-        localStorage.removeItem("ridoh_autism_intake_draft");
+        if (typeof window !== "undefined") {
+          sessionStorage.removeItem(DRAFT_SESSION_KEY);
+          localStorage.removeItem("ridoh_autism_intake_draft");
+        }
       }
     } catch (err: any) {
       setSubmissionResult({
@@ -384,6 +438,30 @@ export default function AutismIntakeForm() {
             {name}
           </button>
         ))}
+      </div>
+
+      {/* Session Security & Draft Controls Strip */}
+      <div className="px-6 py-2.5 bg-emerald-50/60 border-b border-emerald-100/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-600">
+        <div className="flex items-center gap-1.5">
+          <ShieldCheck className="w-4 h-4 text-emerald-700 flex-shrink-0" />
+          <span>
+            <strong>Session Draft Protected:</strong> Responses auto-save securely for this browser session and clear when you close this tab.
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          {draftClearedNotice && (
+            <span className="text-emerald-700 font-semibold animate-fadeIn">Draft cleared!</span>
+          )}
+          <button
+            type="button"
+            onClick={handleClearDraft}
+            className="inline-flex items-center gap-1 text-slate-500 hover:text-red-600 transition-colors cursor-pointer"
+            title="Reset form draft"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Clear Draft</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Form Body */}
@@ -1548,6 +1626,17 @@ export default function AutismIntakeForm() {
                   <li>No cure or specific clinical outcome is promised. Progress varies between children.</li>
                   <li>I will provide accurate and complete information, including the child’s medications, supplements, allergies and relevant medical history.</li>
                 </ul>
+              </div>
+
+              {/* NDPA Data Protection Notice */}
+              <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-blue-950 space-y-1">
+                <div className="flex items-center gap-2 font-bold text-blue-900">
+                  <ShieldCheck className="w-4 h-4 text-blue-700 flex-shrink-0" />
+                  <span>Nigeria Data Protection Act (NDPA) &amp; Clinical Privacy Notice</span>
+                </div>
+                <p className="text-[11px] text-blue-900 leading-relaxed">
+                  Your submitted clinical answers and attached records are encrypted and retained strictly for clinical care by RIDOH Naturopathic Healthcare Ltd. They are never sold, disclosed to third parties, or added to public marketing spreadsheets. You retain the right to request access to or deletion of your submitted records at any time by contacting your assigned case coordinator.
+                </p>
               </div>
 
               {/* Checkbox Acknowledge */}
