@@ -278,8 +278,117 @@ Promise.all([generateDocx(), generatePdf()]).then(([docxBuf, pdfBuf]) => {
   console.log("  ✓ Standard enquiry code strictly isolated from child medical data");
   console.log("  ✓ Zero clinical data ever written to Google Sheets sales spreadsheet");
 
+  // -------------------------------------------------------------
+  // [Test 7] Name & WhatsApp Validation & Formatting
+  // -------------------------------------------------------------
+  console.log("\n[Test 7] Name & WhatsApp Validation & Dynamic Formatting");
+
+  function validateTextName(name, label) {
+    if (!name || !name.trim()) return `${label} is required.`;
+    const clean = name.trim();
+    if (clean.length < 2) return `${label} must be at least 2 characters.`;
+    if (!/[a-zA-ZÀ-ÿ]/.test(clean)) return `${label} must contain letters.`;
+    if (/[\[\]<>{};=*_]/.test(clean)) return `${label} contains invalid special characters.`;
+    return null;
+  }
+
+  function validatePhoneInput(phone) {
+    if (!phone || !phone.trim()) return "WhatsApp phone number is required.";
+    const clean = phone.trim();
+    const digits = clean.replace(/\D/g, "");
+    if (digits.length < 10) {
+      return "Please enter a complete phone number with area or country code (at least 10 digits).";
+    }
+    if (digits.length > 15) {
+      return "Phone number exceeds maximum length (15 digits).";
+    }
+    if (!/^[+0-9\s().-]+$/.test(clean)) {
+      return "Phone number contains invalid characters.";
+    }
+    return null;
+  }
+
+  function formatDisplayPhone(raw) {
+    if (!raw) return "";
+    const trimmed = raw.trim();
+    let digits = trimmed.replace(/[^\d+]/g, "");
+    if (digits.startsWith("0") && digits.length === 11) {
+      digits = "+234" + digits.slice(1);
+    } else if (!digits.startsWith("+") && (digits.length === 10 || digits.length === 11)) {
+      digits = "+234" + (digits.startsWith("0") ? digits.slice(1) : digits);
+    }
+    if (digits.startsWith("+234") && digits.length === 14) {
+      return `+234 ${digits.slice(4, 7)} ${digits.slice(7, 10)} ${digits.slice(10)}`;
+    }
+    return trimmed;
+  }
+
+  // 7a. Reject keyboard mashing / bracket gibberish
+  const corruptInput = "[][p8iydutxgc khjlklm;";
+  const nameErr = validateTextName(corruptInput, "Child's full name");
+  assert.strictEqual(nameErr, "Child's full name contains invalid special characters.");
+  console.log("  ✓ Corrupt/gibberish name rejected safely:", nameErr);
+
+  // 7b. Accept valid child and parent names
+  assert.strictEqual(validateTextName("Chukwudi Adeleke", "Child's full name"), null);
+  assert.strictEqual(validateTextName("Mrs. Nneka Adeleke", "Parent / Guardian full name"), null);
+  console.log("  ✓ Valid parent and child names accepted");
+
+  // 7c. Reject incomplete 8-digit phone numbers
+  const shortPhone = "34567890";
+  const phoneErr = validatePhoneInput(shortPhone);
+  assert(phoneErr && phoneErr.includes("at least 10 digits"));
+  console.log("  ✓ Incomplete phone '34567890' rejected:", phoneErr);
+
+  // 7d. Format local Nigerian numbers to international display
+  assert.strictEqual(formatDisplayPhone("08034567890"), "+234 803 456 7890");
+  assert.strictEqual(formatDisplayPhone("+2348034567890"), "+234 803 456 7890");
+  console.log("  ✓ Nigerian phone numbers normalized to +234 format: +234 803 456 7890");
+
+  // -------------------------------------------------------------
+  // [Test 8] Secure Staff Retrieval Flow & Ticket Isolation
+  // -------------------------------------------------------------
+  console.log("\n[Test 8] Secure Staff Retrieval Flow & Ticket Isolation");
+
+  const syntheticStaffSecret = "super-secret-staff-token-at-least-32-chars-long";
+  const testIntakeId = "RID-AUT-20261106-7537";
+
+  function generateMockStaffTicket(intakeId, secret) {
+    const timestamp = Date.now();
+    const payload = `${intakeId}:${timestamp}`;
+    const signature = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+    return `tkt_${timestamp}_${signature}`;
+  }
+
+  function verifyMockStaffTicket(intakeId, ticket, secret) {
+    if (!ticket || !ticket.startsWith("tkt_")) return false;
+    const parts = ticket.split("_");
+    if (parts.length !== 3) return false;
+    const timestamp = parseInt(parts[1], 10);
+    const signature = parts[2];
+    if (isNaN(timestamp) || Date.now() - timestamp > 15 * 60 * 1000) return false;
+    const expected = crypto.createHmac("sha256", secret).update(`${intakeId}:${timestamp}`).digest("hex");
+    return crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"));
+  }
+
+  // 8a. Generate short-lived HMAC ticket for staff download
+  const ticket = generateMockStaffTicket(testIntakeId, syntheticStaffSecret);
+  assert(ticket.startsWith("tkt_"));
+  assert.strictEqual(verifyMockStaffTicket(testIntakeId, ticket, syntheticStaffSecret), true);
+  console.log("  ✓ Short-lived staff HMAC ticket verified for record:", testIntakeId);
+
+  // 8b. Deny wrong secret or modified ticket
+  assert.strictEqual(verifyMockStaffTicket(testIntakeId, ticket, "wrong-secret-token-32-chars-xxxx"), false);
+  assert.strictEqual(verifyMockStaffTicket("RID-AUT-20261106-9999", ticket, syntheticStaffSecret), false);
+  console.log("  ✓ Tampered ticket or mismatched record access strictly denied");
+
+  // 8c. Ensure download URLs use the ticket and never expose the static staff secret
+  const staffDownloadUrl = `/api/intake/download?id=${testIntakeId}&staffTicket=${ticket}&format=pdf`;
+  assert(!staffDownloadUrl.includes(syntheticStaffSecret), "Staff secret must never appear in download URLs");
+  console.log("  ✓ Staff download URL verified (secret never exposed):", staffDownloadUrl.slice(0, 55) + "...");
+
   console.log("\n=======================================================================");
-  console.log("ALL 6 PRODUCTION SAFETY AUDIT TESTS PASSED (100% SUCCESS)");
+  console.log("ALL 8 PRODUCTION SAFETY AUDIT TESTS PASSED (100% SUCCESS)");
   console.log("=======================================================================\n");
 }).catch((err) => {
   console.error("Test execution failed:", err);

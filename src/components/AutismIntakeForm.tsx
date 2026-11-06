@@ -211,17 +211,67 @@ export default function AutismIntakeForm() {
     saveDraft({ ...formData, [fieldKey]: nextList });
   };
 
+  // Format WhatsApp numbers into international display representation
+  const formatDisplayPhone = (raw: string): string => {
+    if (!raw) return "";
+    const trimmed = raw.trim();
+    let digits = trimmed.replace(/[^\d+]/g, "");
+
+    // Handle Nigerian local format e.g. 080... or 070... -> +234 80...
+    if (digits.startsWith("0") && digits.length === 11) {
+      digits = "+234" + digits.slice(1);
+    } else if (!digits.startsWith("+") && (digits.length === 10 || digits.length === 11)) {
+      digits = "+234" + (digits.startsWith("0") ? digits.slice(1) : digits);
+    }
+
+    if (digits.startsWith("+234") && digits.length === 14) {
+      return `+234 ${digits.slice(4, 7)} ${digits.slice(7, 10)} ${digits.slice(10)}`;
+    }
+    return trimmed;
+  };
+
+  const validateTextName = (name: string, label: string): string | null => {
+    if (!name || !name.trim()) return `${label} is required.`;
+    const clean = name.trim();
+    if (clean.length < 2) return `${label} must be at least 2 characters.`;
+    if (!/[a-zA-ZÀ-ÿ]/.test(clean)) return `${label} must contain letters.`;
+    if (/[\[\]<>{};=*_]/.test(clean)) return `${label} contains invalid special characters.`;
+    return null;
+  };
+
+  const validatePhoneInput = (phone: string): string | null => {
+    if (!phone || !phone.trim()) return "WhatsApp phone number is required.";
+    const clean = phone.trim();
+    const digits = clean.replace(/\D/g, "");
+    if (digits.length < 10) {
+      return "Please enter a complete phone number with area or country code (at least 10 digits).";
+    }
+    if (digits.length > 15) {
+      return "Phone number exceeds maximum length (15 digits).";
+    }
+    if (!/^[+0-9\s().-]+$/.test(clean)) {
+      return "Phone number contains invalid characters.";
+    }
+    return null;
+  };
+
   const validateCurrentStep = (): boolean => {
     const errors: Record<string, string> = {};
 
     if (currentStep === 0) {
-      if (!formData.parentFullName.trim()) errors.parentFullName = "Parent / Guardian name is required.";
-      if (!formData.whatsappNumber.trim()) errors.whatsappNumber = "WhatsApp phone number is required.";
+      const parentErr = validateTextName(formData.parentFullName, "Parent / Guardian full name");
+      if (parentErr) errors.parentFullName = parentErr;
+
+      const phoneErr = validatePhoneInput(formData.whatsappNumber);
+      if (phoneErr) errors.whatsappNumber = phoneErr;
+
       if (!formData.relationshipToChild.trim()) errors.relationshipToChild = "Relationship to child is required.";
     }
 
     if (currentStep === 1) {
-      if (!formData.childFullName.trim()) errors.childFullName = "Child's full name is required.";
+      const childErr = validateTextName(formData.childFullName, "Child's full name");
+      if (childErr) errors.childFullName = childErr;
+
       if (!formData.dateOfBirth) errors.dateOfBirth = "Child's date of birth is required.";
       if (!formData.currentAge.trim()) errors.currentAge = "Child's current age is required.";
     }
@@ -335,6 +385,8 @@ export default function AutismIntakeForm() {
 
   // SUCCESS CONFIRMATION SCREEN
   if (submissionResult && submissionResult.success) {
+    const formattedPhone = formatDisplayPhone(formData.whatsappNumber);
+
     return (
       <div className="bg-white rounded-3xl border border-emerald-200 shadow-xl p-8 sm:p-12 text-center max-w-3xl mx-auto space-y-6">
         <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto shadow-sm">
@@ -349,9 +401,9 @@ export default function AutismIntakeForm() {
             Intake Successfully Submitted!
           </h3>
           <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
-            Thank you for completing the comprehensive intake form for{" "}
-            <span className="font-semibold text-slate-900">{formData.childFullName}</span>.
-            Your formal clinical intake file has been created.
+            Thank you for completing the comprehensive digital intake form for the{" "}
+            <span className="font-bold text-emerald-900">Premium Personalized Autism Care Program</span>.
+            Your formal clinical intake file has been created and securely archived.
           </p>
         </div>
 
@@ -365,7 +417,19 @@ export default function AutismIntakeForm() {
           </div>
           <div className="flex justify-between items-center py-1 border-b border-slate-100">
             <span className="text-slate-500 font-medium">Program Selected:</span>
-            <span className="font-semibold text-slate-800">Premium Personalized Autism Care</span>
+            <span className="font-semibold text-slate-800">Premium Personalized Autism Care Program</span>
+          </div>
+          <div className="flex justify-between items-center py-1 border-b border-slate-100">
+            <span className="text-slate-500 font-medium">Child&apos;s Full Name:</span>
+            <span className="font-semibold text-slate-800">{formData.childFullName}</span>
+          </div>
+          <div className="flex justify-between items-center py-1 border-b border-slate-100">
+            <span className="text-slate-500 font-medium">Parent / Guardian:</span>
+            <span className="font-semibold text-slate-800">{formData.parentFullName}</span>
+          </div>
+          <div className="flex justify-between items-center py-1 border-b border-slate-100">
+            <span className="text-slate-500 font-medium">Registered WhatsApp:</span>
+            <span className="font-mono font-semibold text-emerald-800">{formattedPhone}</span>
           </div>
           <div className="flex justify-between items-center py-1">
             <span className="text-slate-500 font-medium">Program Fee / Duration:</span>
@@ -408,7 +472,7 @@ export default function AutismIntakeForm() {
 
         <div className="pt-6 border-t border-slate-100 text-xs text-slate-600">
           Our dedicated case coordinator will review your submitted history and reach out via WhatsApp at{" "}
-          <span className="font-semibold text-slate-900">{formData.whatsappNumber}</span> to confirm your consultation.
+          <span className="font-semibold text-slate-900">{formattedPhone}</span> to confirm your consultation.
         </div>
       </div>
     );
@@ -561,11 +625,15 @@ export default function AutismIntakeForm() {
                     required
                     value={formData.whatsappNumber}
                     onChange={(e) => saveDraft({ ...formData, whatsappNumber: e.target.value })}
-                    placeholder="+234 801 234 5678"
+                    placeholder="+234 801 234 5678 or 0801 234 5678"
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
                   />
-                  {fieldErrors.whatsappNumber && (
+                  {fieldErrors.whatsappNumber ? (
                     <p className="text-xs text-red-600 mt-1">{fieldErrors.whatsappNumber}</p>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Enter complete mobile number (min. 10 digits). Nigerian local numbers (e.g. 080...) are automatically formatted.
+                    </p>
                   )}
                 </div>
 

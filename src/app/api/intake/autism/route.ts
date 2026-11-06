@@ -107,15 +107,37 @@ export async function POST(req: NextRequest) {
 
     // Server-side validation of mandatory fields
     const errors: Record<string, string> = {};
-    if (!data.parentFullName || data.parentFullName.trim().length < 2) {
-      errors.parentFullName = "Parent / Guardian full name is required.";
+
+    if (
+      !data.parentFullName ||
+      data.parentFullName.trim().length < 2 ||
+      !/[a-zA-ZÀ-ÿ]/.test(data.parentFullName) ||
+      /[\[\]<>{};=*_]/.test(data.parentFullName)
+    ) {
+      errors.parentFullName = "Please enter a valid Parent / Guardian full name using letters.";
     }
-    if (!data.whatsappNumber || data.whatsappNumber.trim().length < 6) {
-      errors.whatsappNumber = "WhatsApp phone number is required.";
+
+    const rawPhone = (data.whatsappNumber || "").trim();
+    const phoneDigits = rawPhone.replace(/\D/g, "");
+    if (
+      !rawPhone ||
+      phoneDigits.length < 10 ||
+      phoneDigits.length > 15 ||
+      !/^[+0-9\s().-]+$/.test(rawPhone)
+    ) {
+      errors.whatsappNumber =
+        "Please provide a complete WhatsApp number with country/area code (at least 10 digits).";
     }
-    if (!data.childFullName || data.childFullName.trim().length < 2) {
-      errors.childFullName = "Child's full name is required.";
+
+    if (
+      !data.childFullName ||
+      data.childFullName.trim().length < 2 ||
+      !/[a-zA-ZÀ-ÿ]/.test(data.childFullName) ||
+      /[\[\]<>{};=*_]/.test(data.childFullName)
+    ) {
+      errors.childFullName = "Please enter a valid Child's full name using letters.";
     }
+
     if (!data.dateOfBirth) {
       errors.dateOfBirth = "Child's date of birth is required.";
     }
@@ -136,6 +158,13 @@ export async function POST(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    // Normalize phone number for consistent display and coordinator records
+    if (phoneDigits.startsWith("0") && phoneDigits.length === 11) {
+      data.whatsappNumber = `+234 ${phoneDigits.slice(1, 4)} ${phoneDigits.slice(4, 7)} ${phoneDigits.slice(7)}`;
+    } else if (!rawPhone.startsWith("+") && phoneDigits.length === 10) {
+      data.whatsappNumber = `+234 ${phoneDigits.slice(0, 3)} ${phoneDigits.slice(3, 6)} ${phoneDigits.slice(6)}`;
     }
 
     // Attach system metadata
