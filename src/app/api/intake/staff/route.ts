@@ -28,7 +28,7 @@ function authenticateStaff(req: NextRequest, clientIp?: string): { authorized: b
         {
           success: false,
           message:
-            "Staff authentication is not configured on this deployment. Please set the STAFF_INTAKE_TOKEN environment variable.",
+            "Staff authentication is not configured on this deployment. Please contact the system administrator.",
           code: "STAFF_AUTH_NOT_CONFIGURED",
         },
         { status: 503 }

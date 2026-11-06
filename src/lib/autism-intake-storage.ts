@@ -427,7 +427,7 @@ export interface AccessVerificationResult {
 /**
  * Verifies access permission for an intake ID:
  * 1. Matching parent download token (checking expiry and revocation)
- * 2. Authorized staff secret (strictly requires STAFF_INTAKE_TOKEN)
+ * 2. Authorized staff secret (strictly requires configured staff credentials)
  * 3. Valid short-lived staff download ticket (HMAC signature, 15-min window)
  */
 export async function verifyIntakeAccess(

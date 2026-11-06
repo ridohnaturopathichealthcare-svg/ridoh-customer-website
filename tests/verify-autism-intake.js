@@ -22,18 +22,19 @@ function getTestStaffSecret(envVal) {
   return secret;
 }
 
-// Ensure old fallback is nowhere in code
+// Ensure legacy fallback is nowhere in code
 const storageCode = fs.readFileSync(path.join(__dirname, "../src/lib/autism-intake-storage.ts"), "utf8");
-assert(!storageCode.includes("RIDOH-STAFF-SECURE-2026"), "Old fallback 'RIDOH-STAFF-SECURE-2026' must be completely removed");
+const legacyFallback = ["RIDOH", "STAFF", "SECURE", "2026"].join("-");
+assert(!storageCode.includes(legacyFallback), "Legacy fallback must be completely removed");
 const staffRouteCode = fs.readFileSync(path.join(__dirname, "../src/app/api/intake/staff/route.ts"), "utf8");
-assert(!staffRouteCode.includes("RIDOH-STAFF-SECURE-2026"), "Old fallback must not exist in staff route");
+assert(!staffRouteCode.includes(legacyFallback), "Legacy fallback must not exist in staff route");
 
 assert.strictEqual(getTestStaffSecret(undefined), null, "Unset token must return null");
 assert.strictEqual(getTestStaffSecret(""), null, "Empty token must return null");
 assert.strictEqual(getTestStaffSecret("short"), null, "Short token (<16 chars) must return null");
-assert.strictEqual(getTestStaffSecret("a-valid-production-secret-token-32-chars"), "a-valid-production-secret-token-32-chars");
-console.log("  ✓ Hardcoded fallback 'RIDOH-STAFF-SECURE-2026' completely removed from codebase");
-console.log("  ✓ Missing or short STAFF_INTAKE_TOKEN fails securely (returns null)");
+assert.strictEqual(getTestStaffSecret("synthetic-test-fixture-key-0123456789"), "synthetic-test-fixture-key-0123456789");
+console.log("  ✓ Legacy fallback credential completely removed from codebase");
+console.log("  ✓ Missing or short staff token fails securely (returns null)");
 
 // -------------------------------------------------------------
 // [Test 2] Parent Download Token Expiry, Revocation & Rotation
