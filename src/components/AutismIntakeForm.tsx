@@ -122,25 +122,8 @@ const SECTIONS = [
   "11. Acknowledgement",
 ];
 
-const DRAFT_SESSION_KEY = "ridoh_autism_draft_secure";
-
-// Secure obfuscation helper for browser session storage
-function encodeDraft(data: AutismIntakeData): string {
-  try {
-    return btoa(encodeURIComponent(JSON.stringify(data)));
-  } catch {
-    return "";
-  }
-}
-
-function decodeDraft(encoded: string): AutismIntakeData | null {
-  try {
-    const raw = decodeURIComponent(atob(encoded));
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
+const DRAFT_SESSION_KEY = "ridoh_autism_draft_session";
+const DRAFT_OPTIN_KEY = "ridoh_autism_draft_optin";
 
 export default function AutismIntakeForm() {
   const [formData, setFormData] = useState<AutismIntakeData>(INITIAL_FORM_DATA);
@@ -149,23 +132,26 @@ export default function AutismIntakeForm() {
   const [loading, setLoading] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<IntakeSubmissionResult | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [allowSessionDraft, setAllowSessionDraft] = useState<boolean>(false);
   const [draftClearedNotice, setDraftClearedNotice] = useState(false);
 
-  // Restore draft securely from sessionStorage (auto-clears on tab close to protect shared devices)
+  // Initialize: Default to in-memory state only (no browser persistence).
+  // Only restore if user explicitly opted in during this session.
   useEffect(() => {
     try {
-      // 1. Clean up legacy unencrypted localStorage if any
-      if (typeof window !== "undefined" && window.localStorage) {
-        localStorage.removeItem("ridoh_autism_intake_draft");
-      }
+      if (typeof window !== "undefined") {
+        // Clean up any legacy localStorage
+        window.localStorage?.removeItem("ridoh_autism_intake_draft");
 
-      // 2. Load from secure sessionStorage
-      if (typeof window !== "undefined" && window.sessionStorage) {
-        const saved = sessionStorage.getItem(DRAFT_SESSION_KEY);
-        if (saved) {
-          const parsed = decodeDraft(saved);
-          if (parsed) {
-            setFormData((prev) => ({ ...prev, ...parsed }));
+        const hasOptedIn = window.sessionStorage?.getItem(DRAFT_OPTIN_KEY) === "true";
+        if (hasOptedIn) {
+          setAllowSessionDraft(true);
+          const saved = window.sessionStorage?.getItem(DRAFT_SESSION_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed) {
+              setFormData((prev) => ({ ...prev, ...parsed }));
+            }
           }
         }
       }
@@ -174,20 +160,35 @@ export default function AutismIntakeForm() {
 
   const saveDraft = (updated: AutismIntakeData) => {
     setFormData(updated);
-    try {
-      if (typeof window !== "undefined" && window.sessionStorage) {
-        const encoded = encodeDraft(updated);
-        sessionStorage.setItem(DRAFT_SESSION_KEY, encoded);
-      }
-    } catch {}
+    if (allowSessionDraft && typeof window !== "undefined") {
+      try {
+        window.sessionStorage?.setItem(DRAFT_SESSION_KEY, JSON.stringify(updated));
+      } catch {}
+    }
+  };
+
+  const toggleSessionDraft = (enabled: boolean) => {
+    setAllowSessionDraft(enabled);
+    if (typeof window !== "undefined") {
+      try {
+        if (enabled) {
+          window.sessionStorage?.setItem(DRAFT_OPTIN_KEY, "true");
+          window.sessionStorage?.setItem(DRAFT_SESSION_KEY, JSON.stringify(formData));
+        } else {
+          window.sessionStorage?.removeItem(DRAFT_OPTIN_KEY);
+          window.sessionStorage?.removeItem(DRAFT_SESSION_KEY);
+        }
+      } catch {}
+    }
   };
 
   const handleClearDraft = () => {
-    if (confirm("Are you sure you want to clear your current form draft? All entered responses will be reset.")) {
+    if (confirm("Are you sure you want to clear your current form responses? All entered answers will be reset.")) {
       try {
         if (typeof window !== "undefined") {
-          sessionStorage.removeItem(DRAFT_SESSION_KEY);
-          localStorage.removeItem("ridoh_autism_intake_draft");
+          window.sessionStorage?.removeItem(DRAFT_SESSION_KEY);
+          window.sessionStorage?.removeItem(DRAFT_OPTIN_KEY);
+          window.localStorage?.removeItem("ridoh_autism_intake_draft");
         }
       } catch {}
       setFormData(INITIAL_FORM_DATA);
@@ -284,6 +285,7 @@ export default function AutismIntakeForm() {
       if (data.success) {
         if (typeof window !== "undefined") {
           sessionStorage.removeItem(DRAFT_SESSION_KEY);
+          sessionStorage.removeItem(DRAFT_OPTIN_KEY);
           localStorage.removeItem("ridoh_autism_intake_draft");
         }
       }
@@ -440,26 +442,31 @@ export default function AutismIntakeForm() {
         ))}
       </div>
 
-      {/* Session Security & Draft Controls Strip */}
-      <div className="px-6 py-2.5 bg-emerald-50/60 border-b border-emerald-100/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-600">
-        <div className="flex items-center gap-1.5">
-          <ShieldCheck className="w-4 h-4 text-emerald-700 flex-shrink-0" />
-          <span>
-            <strong>Session Draft Protected:</strong> Responses auto-save securely for this browser session and clear when you close this tab.
+      {/* Session Security & Privacy Controls Strip */}
+      <div className="px-6 py-2.5 bg-slate-50 border-b border-slate-200/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={allowSessionDraft}
+            onChange={(e) => toggleSessionDraft(e.target.checked)}
+            className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+          />
+          <span className="text-[11px] text-slate-700">
+            <strong>Save responses in browser session</strong> (Kept in memory while tab is open; do not enable on public or shared devices)
           </span>
-        </div>
+        </label>
         <div className="flex items-center gap-3">
           {draftClearedNotice && (
-            <span className="text-emerald-700 font-semibold animate-fadeIn">Draft cleared!</span>
+            <span className="text-emerald-700 font-semibold text-[11px] animate-fadeIn">Form responses reset!</span>
           )}
           <button
             type="button"
             onClick={handleClearDraft}
-            className="inline-flex items-center gap-1 text-slate-500 hover:text-red-600 transition-colors cursor-pointer"
-            title="Reset form draft"
+            className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-red-600 transition-colors cursor-pointer"
+            title="Reset all entered responses"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Clear Draft</span>
+            <span>Clear Responses</span>
           </button>
         </div>
       </div>

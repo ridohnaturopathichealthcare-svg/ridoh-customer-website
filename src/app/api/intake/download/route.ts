@@ -23,6 +23,8 @@ export async function GET(req: NextRequest) {
     let token = searchParams.get("token");
     if (authHeader && authHeader.startsWith("Bearer ")) {
       token = authHeader.substring(7).trim();
+    } else if (req.headers.get("x-ridoh-staff-token")) {
+      token = req.headers.get("x-ridoh-staff-token");
     } else if (req.headers.get("x-staff-token")) {
       token = req.headers.get("x-staff-token");
     }
@@ -30,28 +32,69 @@ export async function GET(req: NextRequest) {
     const staffTicket = searchParams.get("staffTicket") || req.headers.get("x-staff-ticket");
 
     if (!id) {
-      return new NextResponse("Missing intake reference ID.", { status: 400 });
+      return new NextResponse("Missing intake reference ID.", {
+        status: 400,
+        headers: { "Content-Type": "text/plain" },
+      });
     }
 
     const sanitizedId = sanitizeIntakeId(id);
 
     // Verify access permission (Parent Token, Staff Secret, or HMAC Staff Ticket)
     const access = await verifyIntakeAccess(sanitizedId, token, staffTicket);
+
     if (!access.authorized) {
       await logAuditAccess({
         intakeId: sanitizedId,
-        action: `DOWNLOAD_ATTEMPT_DENIED_${format.toUpperCase()}`,
+        action: `DOWNLOAD_DENIED_${access.reason || "UNKNOWN"}_${format.toUpperCase()}`,
         actor: "UNAUTHENTICATED",
         status: "DENIED",
         clientIp,
       });
 
+      if (access.reason === "TOKEN_REVOKED") {
+        return new NextResponse(
+          "Access Denied: This download link has been revoked for security reasons. Please contact your RIDOH case coordinator for a reissued access link.",
+          {
+            status: 403,
+            headers: {
+              "Content-Type": "text/plain",
+              "Referrer-Policy": "no-referrer",
+            },
+          }
+        );
+      }
+
+      if (access.reason === "TOKEN_EXPIRED") {
+        return new NextResponse(
+          "Access Expired: This document download link has expired (links are valid for 7 days). Please contact your RIDOH clinical coordinator to re-issue your download access.",
+          {
+            status: 410,
+            headers: {
+              "Content-Type": "text/plain",
+              "Referrer-Policy": "no-referrer",
+            },
+          }
+        );
+      }
+
+      if (access.reason === "STAFF_AUTH_NOT_CONFIGURED") {
+        return new NextResponse(
+          "Server Configuration Error: Staff authentication is not configured on this server.",
+          {
+            status: 503,
+            headers: { "Content-Type": "text/plain" },
+          }
+        );
+      }
+
       return new NextResponse(
-        "Unauthorized. Invalid, missing, or expired access credentials.",
+        "Unauthorized: Invalid, missing, or unauthorized access credentials. Ensure you are using the correct reference link.",
         {
           status: 401,
           headers: {
             "Content-Type": "text/plain",
+            "Referrer-Policy": "no-referrer",
             "WWW-Authenticate": 'Bearer error="invalid_token"',
           },
         }
@@ -79,7 +122,10 @@ export async function GET(req: NextRequest) {
       targetFileName = safeAttachmentName;
       downloadDisplayName = safeAttachmentName;
     } else {
-      return new NextResponse("Invalid format requested.", { status: 400 });
+      return new NextResponse("Invalid format requested.", {
+        status: 400,
+        headers: { "Content-Type": "text/plain" },
+      });
     }
 
     // Fetch file from persistent storage
@@ -87,6 +133,7 @@ export async function GET(req: NextRequest) {
     if (!fileResult) {
       return new NextResponse("Requested document was not found in storage.", {
         status: 404,
+        headers: { "Content-Type": "text/plain" },
       });
     }
 
@@ -110,6 +157,7 @@ export async function GET(req: NextRequest) {
         "Content-Disposition": disposition,
         "Content-Length": String(fileResult.buffer.length),
         "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
         "Cache-Control": "private, no-cache, no-store, must-revalidate",
         Pragma: "no-cache",
         Expires: "0",
@@ -119,6 +167,7 @@ export async function GET(req: NextRequest) {
     console.error("Intake download error:", err?.message || "Unknown error");
     return new NextResponse("Internal server error while retrieving document.", {
       status: 500,
+      headers: { "Content-Type": "text/plain" },
     });
   }
 }

@@ -6,6 +6,7 @@ import {
   saveIntakeRecord,
   saveIntakeFile,
   logAuditAccess,
+  DEFAULT_PARENT_TOKEN_EXPIRY_DAYS,
 } from "@/lib/autism-intake-storage";
 import { validateUploadedFile, MAX_BATCH_SIZE } from "@/lib/upload-security";
 import { generateIntakeDocx } from "@/lib/generate-intake-docx";
@@ -14,6 +15,8 @@ import { generateIntakePdf } from "@/lib/generate-intake-pdf";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const clientIp = req.headers.get("x-forwarded-for") || undefined;
+
   try {
     const contentType = req.headers.get("content-type") || "";
     let data: AutismIntakeData;
@@ -47,7 +50,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Handle attached files with content verification
+      // Handle attached files with deep binary inspection
       const files = formData.getAll("files") as File[];
       let totalBatchSize = 0;
 
@@ -68,7 +71,7 @@ export async function POST(req: NextRequest) {
           const arrayBuffer = await file.arrayBuffer();
           const fileBuffer = Buffer.from(arrayBuffer);
 
-          // Deep binary validation (magic numbers, extension, safe name)
+          // Deep binary validation (magic numbers, extension, safe name, embedded script scans)
           const validation = validateUploadedFile(file.name, fileBuffer);
           if (!validation.valid) {
             return NextResponse.json(
@@ -81,7 +84,7 @@ export async function POST(req: NextRequest) {
             );
           }
 
-          // Save to persistent storage
+          // Save to persistent storage (throws on failure)
           await saveIntakeFile(
             intakeId,
             validation.safeStorageName!,
@@ -156,8 +159,8 @@ export async function POST(req: NextRequest) {
     const pdfBuffer = await generateIntakePdf(data);
     await saveIntakeFile(intakeId, `${intakeId}-intake.pdf`, pdfBuffer, "application/pdf");
 
-    // 3. Save structured metadata record in persistent storage
-    await saveIntakeRecord(intakeId, data, downloadToken);
+    // 3. Save structured metadata record in persistent storage (7-day validity)
+    await saveIntakeRecord(intakeId, data, downloadToken, DEFAULT_PARENT_TOKEN_EXPIRY_DAYS);
 
     // Audit log submission
     await logAuditAccess({
@@ -165,7 +168,7 @@ export async function POST(req: NextRequest) {
       action: "INTAKE_SUBMISSION_COMPLETED",
       actor: "PARENT",
       status: "SUCCESS",
-      clientIp: req.headers.get("x-forwarded-for") || undefined,
+      clientIp,
     });
 
     const docxUrl = `/api/intake/download?id=${intakeId}&token=${downloadToken}&format=docx`;
@@ -176,7 +179,7 @@ export async function POST(req: NextRequest) {
       intakeId,
       downloadToken,
       message:
-        "Your comprehensive intake has been recorded and your formal intake documents have been automatically generated.",
+        "Your comprehensive intake has been recorded and your formal intake documents have been automatically generated. Download links are valid for 7 days.",
       docxUrl,
       pdfUrl,
     };
@@ -188,8 +191,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        message: "An internal server error occurred while processing the intake submission.",
-        code: "SERVER_ERROR",
+        message:
+          "Storage system error: Unable to securely persist intake records. Your submission was not completed to prevent data loss. Please contact RIDOH support.",
+        code: "PERSISTENT_STORAGE_ERROR",
+        details: err?.message ? err.message : undefined,
       },
       { status: 500 }
     );

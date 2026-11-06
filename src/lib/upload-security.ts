@@ -12,11 +12,13 @@ export interface FileValidationResult {
 const MAGIC_SIGNATURES: {
   ext: string[];
   mime: string;
+  minBytes: number;
   verify: (buf: Buffer) => boolean;
 }[] = [
   {
     ext: [".pdf"],
     mime: "application/pdf",
+    minBytes: 64,
     // PDF starts with '%PDF-' (0x25 0x50 0x44 0x46 0x2D)
     verify: (buf: Buffer) =>
       buf.length >= 5 &&
@@ -29,6 +31,7 @@ const MAGIC_SIGNATURES: {
   {
     ext: [".docx"],
     mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    minBytes: 128,
     // DOCX files are ZIP packages starting with PK\x03\x04 (0x50 0x4B 0x03 0x04)
     verify: (buf: Buffer) =>
       buf.length >= 4 &&
@@ -40,6 +43,7 @@ const MAGIC_SIGNATURES: {
   {
     ext: [".jpg", ".jpeg"],
     mime: "image/jpeg",
+    minBytes: 32,
     // JPEG starts with 0xFF 0xD8 0xFF
     verify: (buf: Buffer) =>
       buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff,
@@ -47,6 +51,7 @@ const MAGIC_SIGNATURES: {
   {
     ext: [".png"],
     mime: "image/png",
+    minBytes: 32,
     // PNG starts with 0x89 PNG \r \n \x1a \n (8 bytes)
     verify: (buf: Buffer) =>
       buf.length >= 8 &&
@@ -62,6 +67,7 @@ const MAGIC_SIGNATURES: {
   {
     ext: [".doc"],
     mime: "application/msword",
+    minBytes: 512,
     // Legacy Word DOC OLE compound file header: 0xD0 0xCF 0x11 0xE0 0xA1 0xB1 0x1A 0xE1
     verify: (buf: Buffer) =>
       buf.length >= 8 &&
@@ -101,11 +107,23 @@ const FORBIDDEN_EXTENSIONS = new Set([
   ".cgi",
 ]);
 
+// Dangerous executable signatures or embedded script markers to inspect inside document headers
+const EMBEDDED_THREAT_PATTERNS = [
+  Buffer.from("<?php", "ascii"),
+  Buffer.from("<script", "ascii"),
+  Buffer.from("<SCRIPT", "ascii"),
+  Buffer.from("eval(", "ascii"),
+  Buffer.from("base64_decode", "ascii"),
+  Buffer.from("/bin/sh", "ascii"),
+  Buffer.from("cmd.exe", "ascii"),
+];
+
 export const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB per file
 export const MAX_BATCH_SIZE = 30 * 1024 * 1024; // 30MB total
 
 /**
- * Validates uploaded file content, size, and generates a cryptographically safe storage name.
+ * Validates uploaded file content, size, detects embedded malicious payloads,
+ * and generates a cryptographically safe storage name.
  */
 export function validateUploadedFile(
   fileName: string,
@@ -115,6 +133,12 @@ export function validateUploadedFile(
     return { valid: false, error: "Empty file uploaded." };
   }
 
+  // 1. Path traversal & Null byte injection check
+  if (fileName.includes("\0") || fileName.includes("..") || fileName.includes("/") || fileName.includes("\\")) {
+    return { valid: false, error: "Filename contains illegal characters or path traversal sequences." };
+  }
+
+  // 2. File size limits
   if (buffer.length > MAX_FILE_SIZE) {
     return {
       valid: false,
@@ -125,7 +149,7 @@ export function validateUploadedFile(
     };
   }
 
-  // Extract and normalize extension
+  // 3. Extension extraction and normalization
   const dotIndex = fileName.lastIndexOf(".");
   if (dotIndex === -1) {
     return {
@@ -136,7 +160,7 @@ export function validateUploadedFile(
 
   const ext = fileName.slice(dotIndex).toLowerCase();
 
-  // Reject dangerous extensions immediately
+  // 4. Reject dangerous extensions immediately
   if (FORBIDDEN_EXTENSIONS.has(ext)) {
     return {
       valid: false,
@@ -144,7 +168,7 @@ export function validateUploadedFile(
     };
   }
 
-  // Find matching magic signature
+  // 5. Match magic signature
   const matchedSignature = MAGIC_SIGNATURES.find((sig) => sig.ext.includes(ext));
   if (!matchedSignature) {
     return {
@@ -153,7 +177,15 @@ export function validateUploadedFile(
     };
   }
 
-  // Verify binary magic numbers (actual content inspection)
+  // 6. Minimum size requirement for document types
+  if (buffer.length < matchedSignature.minBytes) {
+    return {
+      valid: false,
+      error: `File is truncated or corrupted (minimum required size for '${ext}' is ${matchedSignature.minBytes} bytes).`,
+    };
+  }
+
+  // 7. Binary magic numbers (actual content inspection)
   const isContentValid = matchedSignature.verify(buffer);
   if (!isContentValid) {
     return {
@@ -162,14 +194,26 @@ export function validateUploadedFile(
     };
   }
 
-  // Sanitize original filename (for display only, strip path separators and control chars)
+  // 8. Deep inspection for embedded script threats in header/trailer
+  // Inspect first 2048 bytes for embedded script markers
+  const headerSample = buffer.subarray(0, Math.min(buffer.length, 2048));
+  for (const pattern of EMBEDDED_THREAT_PATTERNS) {
+    if (headerSample.includes(pattern)) {
+      return {
+        valid: false,
+        error: "File rejected: Embedded script or dangerous executable pattern detected.",
+      };
+    }
+  }
+
+  // 9. Sanitize original filename (for display metadata only)
   const sanitizedOriginalName = fileName
     .replace(/[\\/:\*\?"<>\|]/g, "_")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 120);
 
-  // Generate cryptographically random, safe internal storage name
+  // 10. Generate cryptographically random, safe internal storage name
   const randomSuffix = crypto.randomBytes(12).toString("hex");
   const safeStorageName = `${Date.now()}-${randomSuffix}${ext}`;
 
