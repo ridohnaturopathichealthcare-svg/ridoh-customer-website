@@ -1,7 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Phone, MapPin, Heart } from "lucide-react";
+import { Phone, MapPin, Heart, Lock } from "lucide-react";
 
 export default function Footer() {
   return (
@@ -122,9 +122,19 @@ export default function Footer() {
 
         {/* Bottom Bar */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-4">
-          <p>
-            &copy; {new Date().getFullYear()} RIDOH Naturopathic Healthcare Ltd. All rights reserved.
-          </p>
+          <div className="flex items-center gap-4">
+            <p>
+              &copy; {new Date().getFullYear()} RIDOH Naturopathic Healthcare Ltd. All rights reserved.
+            </p>
+            <span className="text-slate-600">•</span>
+            <Link
+              href="/staff"
+              className="hover:text-emerald-400 transition-colors inline-flex items-center gap-1 font-medium text-slate-400"
+            >
+              <Lock className="w-3 h-3 text-emerald-500" />
+              <span>Staff Portal</span>
+            </Link>
+          </div>
           <p className="flex items-center gap-1">
             <span>Healing Naturally, Restoring Balance</span>
             <Heart className="w-3.5 h-3.5 text-red-500 fill-red-500" />

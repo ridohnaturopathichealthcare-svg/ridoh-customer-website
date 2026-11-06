@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
     }
 
     const staffTicket = searchParams.get("staffTicket") || req.headers.get("x-staff-ticket");
+    const sessionCookie = req.cookies.get("ridoh_staff_session")?.value;
 
     if (!id) {
       return new NextResponse("Missing intake reference ID.", {
@@ -40,8 +41,8 @@ export async function GET(req: NextRequest) {
 
     const sanitizedId = sanitizeIntakeId(id);
 
-    // Verify access permission (Parent Token, Staff Secret, or HMAC Staff Ticket)
-    const access = await verifyIntakeAccess(sanitizedId, token, staffTicket);
+    // Verify access permission (Parent Token, Staff Secret, HMAC Staff Ticket, or Staff Session Cookie)
+    const access = await verifyIntakeAccess(sanitizedId, token, staffTicket, sessionCookie);
 
     if (!access.authorized) {
       await logAuditAccess({

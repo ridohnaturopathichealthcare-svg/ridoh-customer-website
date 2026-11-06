@@ -6,6 +6,8 @@ import {
   secureTimingSafeCompare,
   getStaffSecret,
   generateStaffDownloadTicket,
+  createStaffSession,
+  verifyStaffSession,
   revokeDownloadToken,
   rotateDownloadToken,
   deleteIntakeRecord,
@@ -15,9 +17,12 @@ import {
 export const dynamic = "force-dynamic";
 
 /**
- * Helper to authenticate staff requests via Authorization Bearer or custom header.
+ * Helper to authenticate staff requests via Session Cookie, Authorization Bearer, or custom header.
  */
-function authenticateStaff(req: NextRequest, clientIp?: string): { authorized: boolean; errorResponse?: NextResponse } {
+function authenticateStaff(
+  req: NextRequest,
+  clientIp?: string
+): { authorized: boolean; errorResponse?: NextResponse } {
   const staffSecret = getStaffSecret();
 
   // 1. Mandatory server-side configuration check
@@ -36,7 +41,13 @@ function authenticateStaff(req: NextRequest, clientIp?: string): { authorized: b
     };
   }
 
-  // 2. Extract credential from header (preferred) or query param
+  // 2. Check HTTP-only session cookie (preferred for portal browsers)
+  const sessionCookie = req.cookies.get("ridoh_staff_session")?.value;
+  if (sessionCookie && verifyStaffSession(sessionCookie, staffSecret)) {
+    return { authorized: true };
+  }
+
+  // 3. Extract credential from header or query param (for API / CLI clients)
   const authHeader = req.headers.get("authorization");
   let token: string | null = null;
 
@@ -88,7 +99,17 @@ export async function GET(req: NextRequest) {
 
   try {
     const { searchParams } = new URL(req.url);
+    const action = searchParams.get("action");
     const id = searchParams.get("id");
+
+    // Session status check
+    if (action === "session" || action === "check") {
+      return NextResponse.json({
+        success: true,
+        authenticated: true,
+        role: "CLINICAL_STAFF",
+      });
+    }
 
     // View specific intake details
     if (id) {
@@ -160,28 +181,114 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * POST handler for administrative staff actions:
+ * POST handler for staff actions:
+ * - login: authenticates staff and creates a secure HTTP-only session cookie
+ * - logout: terminates staff session
  * - revoke_token: invalidates a compromised parent download link
  * - rotate_token: generates a fresh parent download link
  * - delete_record: NDPA right-to-erasure compliance
  */
 export async function POST(req: NextRequest) {
   const clientIp = req.headers.get("x-forwarded-for") || undefined;
-  const auth = authenticateStaff(req, clientIp);
-
-  if (!auth.authorized) {
-    await logAuditAccess({
-      action: "STAFF_ADMIN_ACTION_DENIED",
-      actor: "UNAUTHENTICATED",
-      status: "DENIED",
-      clientIp,
-    });
-    return auth.errorResponse!;
-  }
+  const staffSecret = getStaffSecret();
 
   try {
-    const body = await req.json();
-    const { action, intakeId, reason } = body;
+    const body = await req.json().catch(() => ({}));
+    const { action, token, intakeId, reason } = body;
+
+    // 1. Staff Login Action (Does not require pre-existing session)
+    if (action === "login") {
+      if (!staffSecret) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Staff authentication is not configured on this server.",
+            code: "STAFF_AUTH_NOT_CONFIGURED",
+          },
+          { status: 503 }
+        );
+      }
+
+      if (!token || typeof token !== "string" || !secureTimingSafeCompare(token.trim(), staffSecret)) {
+        await logAuditAccess({
+          action: "STAFF_LOGIN_FAILED",
+          actor: "UNAUTHENTICATED",
+          status: "DENIED",
+          clientIp,
+        });
+        return NextResponse.json(
+          { success: false, message: "Invalid staff access credentials." },
+          { status: 401 }
+        );
+      }
+
+      await logAuditAccess({
+        action: "STAFF_LOGIN_SUCCESS",
+        actor: "STAFF",
+        status: "SUCCESS",
+        clientIp,
+      });
+
+      const sessionValue = createStaffSession(staffSecret);
+      const isSecure = process.env.NODE_ENV === "production";
+
+      const res = NextResponse.json({
+        success: true,
+        message: "Staff authentication successful.",
+        role: "CLINICAL_STAFF",
+      });
+
+      // Set HTTP-only, secure session cookie (8 hours max age)
+      res.cookies.set({
+        name: "ridoh_staff_session",
+        value: sessionValue,
+        httpOnly: true,
+        path: "/",
+        sameSite: "lax",
+        secure: isSecure,
+        maxAge: 8 * 60 * 60,
+      });
+
+      return res;
+    }
+
+    // 2. Staff Logout Action
+    if (action === "logout") {
+      await logAuditAccess({
+        action: "STAFF_LOGOUT",
+        actor: "STAFF",
+        status: "SUCCESS",
+        clientIp,
+      });
+
+      const res = NextResponse.json({
+        success: true,
+        message: "Logged out successfully.",
+      });
+
+      res.cookies.set({
+        name: "ridoh_staff_session",
+        value: "",
+        httpOnly: true,
+        path: "/",
+        sameSite: "lax",
+        maxAge: 0,
+      });
+
+      return res;
+    }
+
+    // 3. Protected administrative actions (require active staff authentication)
+    const auth = authenticateStaff(req, clientIp);
+    if (!auth.authorized) {
+      await logAuditAccess({
+        action: "STAFF_ADMIN_ACTION_DENIED",
+        actor: "UNAUTHENTICATED",
+        status: "DENIED",
+        clientIp,
+      });
+      return auth.errorResponse!;
+    }
 
     if (!intakeId) {
       return NextResponse.json(

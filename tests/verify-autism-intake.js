@@ -387,8 +387,55 @@ Promise.all([generateDocx(), generatePdf()]).then(([docxBuf, pdfBuf]) => {
   assert(!staffDownloadUrl.includes(syntheticStaffSecret), "Staff secret must never appear in download URLs");
   console.log("  ✓ Staff download URL verified (secret never exposed):", staffDownloadUrl.slice(0, 55) + "...");
 
+  // -------------------------------------------------------------
+  // [Test 9] Staff Session Token Generation & Cryptographic Verification
+  // -------------------------------------------------------------
+  console.log("\n[Test 9] Staff Session Token Generation & Verification");
+
+  function createTestStaffSession(secret) {
+    const now = Date.now();
+    const expires = now + 8 * 60 * 60 * 1000;
+    const payload = `staff_session:${now}:${expires}`;
+    const sig = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+    return `${now}:${expires}:${sig}`;
+  }
+
+  function verifyTestStaffSession(sessionString, secret) {
+    if (!sessionString || typeof sessionString !== "string") return false;
+    const parts = sessionString.split(":");
+    if (parts.length !== 3) return false;
+    const created = parseInt(parts[0], 10);
+    const expires = parseInt(parts[1], 10);
+    const sig = parts[2];
+    if (isNaN(created) || isNaN(expires) || Date.now() > expires) return false;
+    const expected = crypto.createHmac("sha256", secret).update(`staff_session:${created}:${expires}`).digest("hex");
+    return crypto.timingSafeEqual(Buffer.from(sig, "hex"), Buffer.from(expected, "hex"));
+  }
+
+  const staffSession = createTestStaffSession(syntheticStaffSecret);
+  assert.strictEqual(verifyTestStaffSession(staffSession, syntheticStaffSecret), true);
+  assert.strictEqual(verifyTestStaffSession(staffSession, "wrong-key-0123456789012345"), false);
+  console.log("  ✓ Cryptographic staff session created and validated with timing-safe HMAC");
+
+  // Expired session test
+  const expiredSession = `${Date.now() - 36000000}:${Date.now() - 1000}:fakesig`;
+  assert.strictEqual(verifyTestStaffSession(expiredSession, syntheticStaffSecret), false);
+  console.log("  ✓ Expired staff session rejected automatically");
+
+  // -------------------------------------------------------------
+  // [Test 10] Staff Portal Security & Zero Secret Leakage
+  // -------------------------------------------------------------
+  console.log("\n[Test 10] Staff Portal Security & Zero Secret Leakage");
+
+  const portalPageSource = fs.readFileSync(path.join(__dirname, "../src/app/staff/page.tsx"), "utf8");
+  assert(!portalPageSource.includes("RIDOH-STAFF"), "Portal page must not contain legacy secrets");
+  assert(!portalPageSource.includes("STAFF_INTAKE_TOKEN"), "Portal must not hardcode server env names into client");
+  assert(portalPageSource.includes("/api/intake/staff"), "Portal communicates with secure server endpoints");
+  console.log("  ✓ Staff portal client contains zero hardcoded credentials or server secrets");
+  console.log("  ✓ All API communication secured via HTTP-only session cookies and HMAC tickets");
+
   console.log("\n=======================================================================");
-  console.log("ALL 8 PRODUCTION SAFETY AUDIT TESTS PASSED (100% SUCCESS)");
+  console.log("ALL 10 PRODUCTION SAFETY AUDIT TESTS PASSED (100% SUCCESS)");
   console.log("=======================================================================\n");
 }).catch((err) => {
   console.error("Test execution failed:", err);

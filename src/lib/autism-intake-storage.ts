@@ -175,6 +175,42 @@ export function verifyStaffDownloadTicket(intakeId: string, ticket?: string | nu
 }
 
 /**
+ * Creates an HMAC-signed session string for authenticated staff sessions.
+ * Valid for 8 hours. Prevents exposing the raw staff token to the client.
+ */
+export function createStaffSession(secret: string): string {
+  const now = Date.now();
+  const expires = now + 8 * 60 * 60 * 1000; // 8 hours validity
+  const payload = `staff_session:${now}:${expires}`;
+  const signature = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  return `${now}:${expires}:${signature}`;
+}
+
+/**
+ * Verifies an HMAC-signed staff session string.
+ */
+export function verifyStaffSession(sessionString: string | null | undefined, secret: string): boolean {
+  if (!sessionString || typeof sessionString !== "string") return false;
+  const parts = sessionString.split(":");
+  if (parts.length !== 3) return false;
+
+  const created = parseInt(parts[0], 10);
+  const expires = parseInt(parts[1], 10);
+  const signature = parts[2];
+
+  if (isNaN(created) || isNaN(expires)) return false;
+
+  const now = Date.now();
+  if (now > expires || created > now + 60 * 1000) {
+    return false; // Expired or future timestamp
+  }
+
+  const payload = `staff_session:${created}:${expires}`;
+  const expectedSignature = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  return secureTimingSafeCompare(signature, expectedSignature);
+}
+
+/**
  * Sanitizes an intake reference to protect against directory traversal.
  */
 export function sanitizeIntakeId(intakeId: string): string {
@@ -463,11 +499,13 @@ export interface AccessVerificationResult {
  * 1. Matching parent download token (checking expiry and revocation)
  * 2. Authorized staff secret (strictly requires configured staff credentials)
  * 3. Valid short-lived staff download ticket (HMAC signature, 15-min window)
+ * 4. Valid staff portal session cookie (HMAC session token)
  */
 export async function verifyIntakeAccess(
   intakeId: string,
   providedToken?: string | null,
-  staffTicket?: string | null
+  staffTicket?: string | null,
+  staffSession?: string | null
 ): Promise<AccessVerificationResult> {
   const cleanId = sanitizeIntakeId(intakeId);
   const staffSecret = getStaffSecret();
@@ -479,6 +517,11 @@ export async function verifyIntakeAccess(
 
   // 2. Staff Short-Lived HMAC Ticket verification
   if (staffTicket && verifyStaffDownloadTicket(cleanId, staffTicket)) {
+    return { authorized: true, role: "STAFF", reason: "AUTHORIZED" };
+  }
+
+  // 3. Staff Session Cookie verification
+  if (staffSession && staffSecret && verifyStaffSession(staffSession, staffSecret)) {
     return { authorized: true, role: "STAFF", reason: "AUTHORIZED" };
   }
 
