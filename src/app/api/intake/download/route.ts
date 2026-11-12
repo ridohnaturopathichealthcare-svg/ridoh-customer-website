@@ -17,6 +17,9 @@ export async function GET(req: NextRequest) {
     const id = searchParams.get("id");
     const format = searchParams.get("format") || "pdf";
     const attachmentName = searchParams.get("file");
+    const forceDownload =
+      searchParams.get("download") === "true" ||
+      searchParams.get("download") === "1";
 
     // Token can come from Authorization Bearer header, custom header, or query param
     const authHeader = req.headers.get("authorization");
@@ -147,9 +150,10 @@ export async function GET(req: NextRequest) {
       clientIp,
     });
 
-    const disposition = isInline
-      ? `inline; filename="${downloadDisplayName}"`
-      : `attachment; filename="${downloadDisplayName}"`;
+    const disposition =
+      isInline && !forceDownload
+        ? `inline; filename="${downloadDisplayName}"`
+        : `attachment; filename="${downloadDisplayName}"`;
 
     return new NextResponse(new Uint8Array(fileResult.buffer), {
       status: 200,

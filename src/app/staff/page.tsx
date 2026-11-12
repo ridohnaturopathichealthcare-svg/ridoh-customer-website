@@ -26,15 +26,20 @@ import {
   RotateCw,
   Ban,
   ArrowLeft,
+  CheckSquare,
+  Square,
+  Check,
 } from "lucide-react";
 import { AutismIntakeData } from "@/lib/autism-intake-types";
 
 interface IntakeSummary {
   intakeId: string;
   childName: string;
+  childAge?: string;
   parentName: string;
   whatsapp: string;
   preferredConsultation: string;
+  attachmentsCount?: number;
   createdAt: string;
   expiresAt: string;
   revoked: boolean;
@@ -69,6 +74,16 @@ export default function StaffPortalPage() {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{ text: string; type: "success" | "error" } | null>(null);
+
+  // Batch selection and download states
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [isDownloadingBatch, setIsDownloadingBatch] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    name: string;
+    format: string;
+  } | null>(null);
 
   // Check existing session on mount
   useEffect(() => {
@@ -143,6 +158,7 @@ export default function StaffPortalPage() {
   const loadIntakes = async () => {
     setLoadingIntakes(true);
     setActionNotice(null);
+    setSelectedIds([]);
     try {
       const res = await fetch("/api/intake/staff");
       if (res.ok) {
@@ -230,6 +246,82 @@ export default function StaffPortalPage() {
     } finally {
       setActionLoading(null);
     }
+  };
+
+  const handleToggleSelect = (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSelectAll = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (selectedIds.length === filteredIntakes.length && filteredIntakes.length > 0) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredIntakes.map((item) => item.intakeId));
+    }
+  };
+
+  const handleDownloadSingle = (
+    id: string,
+    format: "pdf" | "docx",
+    e?: React.MouseEvent
+  ) => {
+    if (e) e.stopPropagation();
+    const link = document.createElement("a");
+    link.href = `/api/intake/download?id=${encodeURIComponent(id)}&format=${format}&download=true`;
+    link.setAttribute("download", `${id}-RIDOH-Autism-Intake.${format}`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setActionNotice({
+      text: `Downloading ${format.toUpperCase()} packet for ${id}...`,
+      type: "success",
+    });
+  };
+
+  const handleDownloadBatch = async (format: "pdf" | "docx") => {
+    const idsToDownload =
+      selectedIds.length > 0
+        ? selectedIds
+        : filteredIntakes.map((i) => i.intakeId);
+
+    if (idsToDownload.length === 0) return;
+
+    setIsDownloadingBatch(true);
+    const fmt = format.toUpperCase();
+
+    for (let i = 0; i < idsToDownload.length; i++) {
+      const id = idsToDownload[i];
+      setBatchProgress({
+        current: i + 1,
+        total: idsToDownload.length,
+        name: id,
+        format: fmt,
+      });
+
+      const link = document.createElement("a");
+      link.href = `/api/intake/download?id=${encodeURIComponent(id)}&format=${format}&download=true`;
+      link.setAttribute("download", `${id}-RIDOH-Autism-Intake.${format}`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      if (i < idsToDownload.length - 1) {
+        await new Promise((r) => setTimeout(r, 650));
+      }
+    }
+
+    setTimeout(() => {
+      setIsDownloadingBatch(false);
+      setBatchProgress(null);
+      setActionNotice({
+        text: `Initiated download for ${idsToDownload.length} ${fmt} packet(s). Check your downloads folder.`,
+        type: "success",
+      });
+    }, 800);
   };
 
   // Filter intakes by reference, child name, parent name, or whatsapp
@@ -514,13 +606,115 @@ export default function StaffPortalPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end text-xs text-slate-500">
+          <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end text-xs text-slate-500 flex-wrap">
             <span>
               Showing <strong className="text-slate-900">{filteredIntakes.length}</strong> of{" "}
-              <strong className="text-slate-900">{intakes.length}</strong> records
+              <strong className="text-slate-900">{intakes.length}</strong> submissions
             </span>
+
+            {filteredIntakes.length > 0 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSelectAll}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors cursor-pointer"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 text-slate-600" />
+                  <span>
+                    {selectedIds.length === filteredIntakes.length
+                      ? "Deselect All"
+                      : "Select All"}
+                  </span>
+                </button>
+
+                {selectedIds.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadBatch("pdf")}
+                    disabled={isDownloadingBatch}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Download All PDFs ({filteredIntakes.length})</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Batch Selection Action Bar */}
+        {selectedIds.length > 0 && (
+          <div className="bg-emerald-950 text-white p-4 rounded-2xl shadow-lg border border-emerald-800 flex flex-col sm:flex-row items-center justify-between gap-3 animate-fadeIn">
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-xs">
+                {selectedIds.length}
+              </span>
+              <div>
+                <p className="text-xs font-bold text-white">
+                  {selectedIds.length === 1
+                    ? "1 submission selected"
+                    : `${selectedIds.length} submissions selected`}
+                </p>
+                <p className="text-[11px] text-emerald-300">
+                  Ready to download completed patient intake documents
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end flex-wrap">
+              <button
+                type="button"
+                onClick={() => handleDownloadBatch("pdf")}
+                disabled={isDownloadingBatch}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+              >
+                <FileText className="w-4 h-4 text-emerald-950" />
+                <span>
+                  {isDownloadingBatch
+                    ? "Downloading..."
+                    : `Download ${selectedIds.length} Selected PDF${selectedIds.length > 1 ? "s" : ""}`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleDownloadBatch("docx")}
+                disabled={isDownloadingBatch}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/20 transition-all cursor-pointer disabled:opacity-50"
+              >
+                <Download className="w-4 h-4 text-emerald-300" />
+                <span>Download Selected Word (.DOCX)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear Selection</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Batch Downloading Progress Banner */}
+        {batchProgress && (
+          <div className="bg-ridoh-navy text-white px-5 py-3 rounded-2xl text-xs flex items-center justify-between shadow-md border border-slate-700 animate-fadeIn">
+            <div className="flex items-center gap-3">
+              <RefreshCw className="w-4 h-4 animate-spin text-emerald-400" />
+              <span>
+                Downloading <strong>{batchProgress.format}</strong> for submission{" "}
+                <strong>{batchProgress.current}</strong> of <strong>{batchProgress.total}</strong> (
+                <span className="font-mono text-emerald-300">{batchProgress.name}</span>)...
+              </span>
+            </div>
+            <span className="text-xs text-emerald-300 font-mono font-bold">
+              {Math.round((batchProgress.current / batchProgress.total) * 100)}%
+            </span>
+          </div>
+        )}
 
         {/* Applications Table */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -528,13 +722,30 @@ export default function StaffPortalPage() {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[11px]">
+                  <th className="py-3.5 px-3 text-center w-10">
+                    <button
+                      type="button"
+                      onClick={handleSelectAll}
+                      className="text-slate-400 hover:text-slate-600 focus:outline-hidden"
+                      title={
+                        selectedIds.length === filteredIntakes.length && filteredIntakes.length > 0
+                          ? "Deselect all"
+                          : "Select all"
+                      }
+                    >
+                      {selectedIds.length === filteredIntakes.length && filteredIntakes.length > 0 ? (
+                        <CheckSquare className="w-4 h-4 text-emerald-600" />
+                      ) : (
+                        <Square className="w-4 h-4" />
+                      )}
+                    </button>
+                  </th>
                   <th className="py-3.5 px-4">Reference</th>
                   <th className="py-3.5 px-4">Child&apos;s Name</th>
                   <th className="py-3.5 px-4">Parent / Guardian</th>
                   <th className="py-3.5 px-4">WhatsApp Contact</th>
                   <th className="py-3.5 px-4">Submitted Date</th>
-                  <th className="py-3.5 px-4">Programme</th>
-                  <th className="py-3.5 px-4 text-center">Documents</th>
+                  <th className="py-3.5 px-4 text-center">Download Packet</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
               </thead>
@@ -565,71 +776,134 @@ export default function StaffPortalPage() {
                     </td>
                   </tr>
                 ) : (
-                  filteredIntakes.map((intake) => (
-                    <tr
-                      key={intake.intakeId}
-                      className="hover:bg-slate-50/80 transition-colors group cursor-pointer"
-                      onClick={() => viewIntakeDetails(intake.intakeId)}
-                    >
-                      <td className="py-4 px-4 font-mono font-bold text-ridoh-navy whitespace-nowrap">
-                        {intake.intakeId}
-                      </td>
-                      <td className="py-4 px-4 font-semibold text-slate-900 whitespace-nowrap">
-                        {intake.childName}
-                      </td>
-                      <td className="py-4 px-4 text-slate-700 whitespace-nowrap">
-                        {intake.parentName}
-                      </td>
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <a
-                          href={`https://wa.me/${intake.whatsapp.replace(/[^0-9]/g, "")}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 font-mono font-medium text-emerald-700 hover:text-emerald-800 hover:underline"
+                  filteredIntakes.map((intake) => {
+                    const isSelected = selectedIds.includes(intake.intakeId);
+
+                    return (
+                      <tr
+                        key={intake.intakeId}
+                        className={`transition-colors group cursor-pointer ${
+                          isSelected ? "bg-emerald-50/70" : "hover:bg-slate-50/80"
+                        }`}
+                        onClick={() => viewIntakeDetails(intake.intakeId)}
+                      >
+                        {/* Checkbox */}
+                        <td
+                          className="py-4 px-3 text-center"
+                          onClick={(e) => handleToggleSelect(intake.intakeId, e)}
                         >
-                          <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>{intake.whatsapp}</span>
-                        </a>
-                      </td>
-                      <td className="py-4 px-4 text-slate-500 whitespace-nowrap">
-                        {new Date(intake.createdAt).toLocaleDateString("en-GB", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </td>
-                      <td className="py-4 px-4 whitespace-nowrap">
-                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-semibold text-[10px] border border-emerald-200">
-                          Autism Care (3 Mo)
-                        </span>
-                      </td>
-                      <td className="py-4 px-4 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-bold">
-                            DOCX
+                          <button
+                            type="button"
+                            className="text-slate-400 hover:text-emerald-700 focus:outline-hidden"
+                          >
+                            {isSelected ? (
+                              <CheckSquare className="w-4 h-4 text-emerald-600" />
+                            ) : (
+                              <Square className="w-4 h-4" />
+                            )}
+                          </button>
+                        </td>
+
+                        {/* Reference */}
+                        <td className="py-4 px-4 font-mono font-bold text-ridoh-navy whitespace-nowrap">
+                          {intake.intakeId}
+                        </td>
+
+                        {/* Child Name & Age */}
+                        <td className="py-4 px-4 whitespace-nowrap">
+                          <span className="font-semibold text-slate-900 block">
+                            {intake.childName}
                           </span>
-                          <span className="px-2 py-0.5 rounded-md bg-ridoh-navy text-white font-mono text-[10px] font-bold">
-                            PDF
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-4 text-right whitespace-nowrap">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            viewIntakeDetails(intake.intakeId);
-                          }}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-ridoh-navy bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200 transition-colors"
-                        >
-                          <span>Review</span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                          {intake.childAge && intake.childAge !== "N/A" && (
+                            <span className="text-[11px] text-slate-400 block">
+                              Age: {intake.childAge}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Parent Name */}
+                        <td className="py-4 px-4 text-slate-700 whitespace-nowrap">
+                          {intake.parentName}
+                        </td>
+
+                        {/* WhatsApp Contact */}
+                        <td className="py-4 px-4 whitespace-nowrap">
+                          <a
+                            href={`https://wa.me/${intake.whatsapp.replace(/[^0-9]/g, "")}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 font-mono font-medium text-emerald-700 hover:text-emerald-800 hover:underline"
+                            title="Open WhatsApp chat"
+                          >
+                            <Phone className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>{intake.whatsapp}</span>
+                          </a>
+                        </td>
+
+                        {/* Submitted Date */}
+                        <td className="py-4 px-4 text-slate-500 whitespace-nowrap">
+                          {new Date(intake.createdAt).toLocaleDateString("en-GB", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </td>
+
+                        {/* Direct One-Click Downloads for each patient */}
+                        <td className="py-4 px-4 text-center whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDownloadSingle(intake.intakeId, "pdf", e)}
+                              title={`Download completed PDF packet for ${intake.intakeId}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-xs transition-all cursor-pointer"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-emerald-300" />
+                              <span>PDF</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleDownloadSingle(intake.intakeId, "docx", e)}
+                              title={`Download editable Word (.DOCX) packet for ${intake.intakeId}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition-all cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5 text-emerald-700" />
+                              <span>Word</span>
+                            </button>
+
+                            {intake.attachmentsCount && intake.attachmentsCount > 0 ? (
+                              <span
+                                title={`${intake.attachmentsCount} clinical attachment(s) uploaded`}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200"
+                              >
+                                <Paperclip className="w-3 h-3 text-slate-500" />
+                                <span>{intake.attachmentsCount}</span>
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-4 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              viewIntakeDetails(intake.intakeId);
+                            }}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-ridoh-navy bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200 transition-colors cursor-pointer"
+                          >
+                            <span>Review</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

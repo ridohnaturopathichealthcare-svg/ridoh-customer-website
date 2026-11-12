@@ -419,9 +419,11 @@ export async function listIntakesForStaff(): Promise<
     expiresAt: string;
     revoked: boolean;
     childName: string;
+    childAge?: string;
     parentName: string;
     whatsapp: string;
     preferredConsultation: string;
+    attachmentsCount?: number;
   }>
 > {
   if (isNetlifyBlobsActive()) {
@@ -442,9 +444,11 @@ export async function listIntakesForStaff(): Promise<
             expiresAt: record.expiresAt,
             revoked: Boolean(record.revoked),
             childName: record.data.childFullName || "N/A",
+            childAge: record.data.currentAge || "N/A",
             parentName: record.data.parentFullName || "N/A",
             whatsapp: record.data.whatsappNumber || "N/A",
             preferredConsultation: record.data.preferredConsultation || "N/A",
+            attachmentsCount: record.data.attachmentsList?.length || 0,
           });
         }
       }
@@ -472,9 +476,11 @@ export async function listIntakesForStaff(): Promise<
         expiresAt: record.expiresAt,
         revoked: Boolean(record.revoked),
         childName: record.data.childFullName || "N/A",
+        childAge: record.data.currentAge || "N/A",
         parentName: record.data.parentFullName || "N/A",
         whatsapp: record.data.whatsappNumber || "N/A",
         preferredConsultation: record.data.preferredConsultation || "N/A",
+        attachmentsCount: record.data.attachmentsList?.length || 0,
       });
     }
   }
