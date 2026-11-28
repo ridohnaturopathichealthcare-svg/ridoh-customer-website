@@ -8,6 +8,7 @@ export interface AutismIntakeData {
   countryOfResidence: string;
   stateCity: string;
   preferredConsultation: "Physical" | "Online" | "";
+  preferredClinicLocation?: string;
 
   // Section 2: Child's Information
   childFullName: string;
@@ -54,6 +55,7 @@ export interface AutismIntakeData {
   typicalMeals: string;
   preferredFoods: string;
   refusedFoods: string;
+  hasSelectiveDiet?: "Yes" | "No" | "";
   selectiveDietExplanation?: string;
   dailyWaterIntake?: string;
   bowelHabits: string;
@@ -90,11 +92,16 @@ export interface AutismIntakeData {
     mimeType: string;
   }[];
 
-  // Section 11: Program Information & Acknowledgement
+  // Section 11 / 12: Program Information & Acknowledgement
+  coreHolisticComponents?: string[]; // checkboxes for Core Holistic Section 11
   termsAcknowledged: boolean;
   ackParentFullName: string;
   typedSignature: string;
   signatureDate: string;
+
+  // Program Selection
+  selectedProgram?: "Premium Personalized Autism Care Program" | "Core Holistic Program";
+  programPackage?: string;
 
   // System generated metadata
   intakeId?: string;

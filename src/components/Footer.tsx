@@ -56,25 +56,25 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
-                <a href="#hero" className="hover:text-emerald-400 transition-colors">Home</a>
+                <Link href="/" className="hover:text-emerald-400 transition-colors">Home</Link>
               </li>
               <li>
-                <a href="#about" className="hover:text-emerald-400 transition-colors">About RIDOH</a>
+                <Link href="/autism-care" className="hover:text-emerald-400 transition-colors">Premium Autism Care</Link>
               </li>
               <li>
-                <a href="#services" className="hover:text-emerald-400 transition-colors">Clinical Services</a>
+                <Link href="/core-holistic" className="hover:text-emerald-400 transition-colors">Core Holistic Program</Link>
               </li>
               <li>
-                <a href="#programmes" className="hover:text-emerald-400 transition-colors">Neuro Recovery Package</a>
+                <Link href="/enquiry" className="hover:text-emerald-400 transition-colors">Book a Doctor Consultation</Link>
               </li>
               <li>
-                <a href="#programmes" className="hover:text-emerald-400 transition-colors">Premium Treatment Plan</a>
+                <Link href="/#programmes" className="hover:text-emerald-400 transition-colors">Neuro Recovery Package</Link>
               </li>
               <li>
-                <a href="#vital-kits" className="hover:text-emerald-400 transition-colors">Vital Kits Collection</a>
+                <Link href="/#vital-kits" className="hover:text-emerald-400 transition-colors">Vital Kits Collection</Link>
               </li>
               <li>
-                <a href="#faq" className="hover:text-emerald-400 transition-colors">Frequently Asked Questions</a>
+                <Link href="/#faq" className="hover:text-emerald-400 transition-colors">Frequently Asked Questions</Link>
               </li>
             </ul>
           </div>
@@ -82,18 +82,30 @@ export default function Footer() {
           {/* Col 3: Enquiries & Booking */}
           <div className="lg:col-span-4 space-y-3">
             <h4 className="text-sm font-bold text-white uppercase tracking-wider">
-              Customer Enquiries
+              Direct Registration Links
             </h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Have questions regarding our programmes or wish to schedule an assessment?
+              Access our dedicated programme intake and customer enquiry pages directly:
             </p>
-            <div className="pt-2">
-              <a
-                href="#register"
-                className="inline-flex items-center justify-center py-2.5 px-5 rounded-full text-xs font-semibold text-ridoh-navy bg-emerald-400 hover:bg-emerald-300 transition-colors shadow-sm"
+            <div className="pt-1 flex flex-wrap gap-2">
+              <Link
+                href="/autism-care"
+                className="inline-flex items-center justify-center py-2 px-4 rounded-full text-xs font-semibold text-ridoh-navy bg-emerald-400 hover:bg-emerald-300 transition-colors shadow-sm"
               >
-                Register Your Enquiry
-              </a>
+                Autism Care Intake
+              </Link>
+              <Link
+                href="/core-holistic"
+                className="inline-flex items-center justify-center py-2 px-4 rounded-full text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-colors"
+              >
+                Core Holistic Form
+              </Link>
+              <Link
+                href="/enquiry"
+                className="inline-flex items-center justify-center py-2 px-4 rounded-full text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 transition-colors"
+              >
+                Product Enquiry
+              </Link>
             </div>
             <div className="pt-3 text-[11px] text-slate-400">
               Reference website:{" "}

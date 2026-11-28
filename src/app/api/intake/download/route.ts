@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import path from "path";
 import {
   verifyIntakeAccess,
+  getIntakeRecord,
   getIntakeFile,
   sanitizeIntakeId,
   logAuditAccess,
 } from "@/lib/autism-intake-storage";
+import { generateIntakePdf } from "@/lib/generate-intake-pdf";
+import { generateIntakeDocx } from "@/lib/generate-intake-docx";
 
 export const dynamic = "force-dynamic";
 
@@ -132,8 +135,41 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Fetch file from persistent storage
-    const fileResult = await getIntakeFile(sanitizedId, targetFileName);
+    // 1. On-Demand Lightweight Document Generation (PDF / DOCX) from structured answers
+    let fileResult: { buffer: Buffer; mimeType: string } | null = null;
+
+    if (format === "pdf" || format === "docx") {
+      const record = await getIntakeRecord(sanitizedId);
+      if (record && record.data) {
+        const recordData = {
+          ...record.data,
+          intakeId: record.intakeId || sanitizedId,
+          submissionDateFormatted:
+            record.data.submissionDateFormatted ||
+            new Date(record.createdAt).toLocaleString("en-GB", {
+              timeZone: "Africa/Lagos",
+            }),
+        };
+
+        if (format === "pdf") {
+          const pdfBuffer = await generateIntakePdf(recordData);
+          fileResult = { buffer: pdfBuffer, mimeType: "application/pdf" };
+        } else {
+          const docxBuffer = await generateIntakeDocx(recordData);
+          fileResult = {
+            buffer: docxBuffer,
+            mimeType:
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          };
+        }
+      }
+    }
+
+    // 2. Fallback / Supporting Attachment Retrieval from persistent storage
+    if (!fileResult) {
+      fileResult = await getIntakeFile(sanitizedId, targetFileName);
+    }
+
     if (!fileResult) {
       return new NextResponse("Requested document was not found in storage.", {
         status: 404,

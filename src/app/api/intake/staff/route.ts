@@ -11,8 +11,12 @@ import {
   revokeDownloadToken,
   rotateDownloadToken,
   deleteIntakeRecord,
+  migrateExistingRecordsToSupabase,
+  isNetlifyBlobsActive,
   logAuditAccess,
 } from "@/lib/autism-intake-storage";
+import { getSupabaseDiagnosticStatus } from "@/lib/supabase-storage";
+import { getEmailNotificationDiagnosticStatus } from "@/lib/email-notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -170,6 +174,11 @@ export async function GET(req: NextRequest) {
       success: true,
       count: allIntakes.length,
       intakes: allIntakes,
+      diagnostics: {
+        supabase: getSupabaseDiagnosticStatus(),
+        netlifyBlobsActive: isNetlifyBlobsActive(),
+        emailNotifications: getEmailNotificationDiagnosticStatus(),
+      },
     });
   } catch (err: any) {
     console.error("Staff API GET error:", err?.message || "Unknown error");
@@ -288,6 +297,19 @@ export async function POST(req: NextRequest) {
         clientIp,
       });
       return auth.errorResponse!;
+    }
+
+    if (action === "migrate_to_supabase") {
+      const migrationResult = await migrateExistingRecordsToSupabase();
+      await logAuditAccess({
+        action: "STAFF_MIGRATE_TO_SUPABASE",
+        actor: "STAFF",
+        status: migrationResult.success ? "SUCCESS" : "DENIED",
+        clientIp,
+      });
+      return NextResponse.json(migrationResult, {
+        status: migrationResult.success ? 200 : 400,
+      });
     }
 
     if (!intakeId) {

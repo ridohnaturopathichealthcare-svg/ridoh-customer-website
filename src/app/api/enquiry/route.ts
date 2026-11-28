@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordRegistrationToGoogleSheets } from "@/lib/google-sheets";
 import { CustomerRegistrationPayload } from "@/lib/types";
+import { sendIntakeNotificationEmail } from "@/lib/email-notifications";
 
 export async function POST(req: NextRequest) {
   try {
@@ -17,6 +18,18 @@ export async function POST(req: NextRequest) {
       }
       return NextResponse.json(result, { status: 500 });
     }
+
+    // Send privacy-safe Gmail notification ONLY after submission is successfully saved
+    const siteOrigin = new URL(req.url).origin;
+    await sendIntakeNotificationEmail({
+      customerName: body.fullName,
+      programme: body.interest || "Doctor Consultation Request",
+      reference: result.reference || "RID-REG",
+      submissionDate: result.submittedAt
+        ? new Date(result.submittedAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })
+        : new Date().toLocaleString("en-GB", { timeZone: "Africa/Lagos" }),
+      siteOrigin,
+    }).catch(() => {});
 
     return NextResponse.json(result, { status: 200 });
   } catch (error: any) {

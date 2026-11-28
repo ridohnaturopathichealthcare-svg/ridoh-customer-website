@@ -249,6 +249,18 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
     "Other relevant records",
   ];
 
+  const isCoreHolistic = data.selectedProgram === "Core Holistic Program";
+  const programTitle = isCoreHolistic
+    ? "CORE HOLISTIC PROGRAM"
+    : "PREMIUM PERSONALIZED AUTISM CARE PROGRAM";
+  const formSubtitle = isCoreHolistic
+    ? "PARENT & CHILD INTAKE / ASSESSMENT FORM"
+    : "PARENT & CHILD COMPREHENSIVE INTAKE FORM";
+  const packageLabel = isCoreHolistic ? "PACKAGE STRUCTURE: " : "PROGRAM DURATION: ";
+  const packageValue = isCoreHolistic
+    ? "THREE-PHASE PACKAGE STRUCTURED SUPPORT"
+    : "3 MONTHS";
+
   const doc = new Document({
     sections: [
       {
@@ -272,7 +284,7 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
             spacing: { after: 120 },
             children: [
               new TextRun({
-                text: "PREMIUM PERSONALIZED AUTISM CARE PROGRAM",
+                text: programTitle,
                 bold: true,
                 size: 24,
                 color: "15803d",
@@ -284,7 +296,7 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
             spacing: { after: 180 },
             children: [
               new TextRun({
-                text: "PARENT & CHILD COMPREHENSIVE INTAKE FORM",
+                text: formSubtitle,
                 bold: true,
                 size: 22,
                 color: "163459",
@@ -303,7 +315,7 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
             ],
           }),
 
-          // Fee & Duration Table Box
+          // Programme & Duration Table Box
           new Table({
             width: { size: 100, type: WidthType.PERCENTAGE },
             rows: [
@@ -317,8 +329,8 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
                         alignment: AlignmentType.CENTER,
                         spacing: { before: 80, after: 80 },
                         children: [
-                          new TextRun({ text: "PROGRAM FEE: ", bold: true, size: 21, color: "163459" }),
-                          new TextRun({ text: "₦1,650,000", bold: true, size: 21, color: "15803d" }),
+                          new TextRun({ text: "PROGRAMME: ", bold: true, size: 21, color: "163459" }),
+                          new TextRun({ text: programTitle, bold: true, size: 21, color: "15803d" }),
                         ],
                       }),
                     ],
@@ -331,8 +343,8 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
                         alignment: AlignmentType.CENTER,
                         spacing: { before: 80, after: 80 },
                         children: [
-                          new TextRun({ text: "PROGRAM DURATION: ", bold: true, size: 21, color: "163459" }),
-                          new TextRun({ text: "3 MONTHS", bold: true, size: 21, color: "163459" }),
+                          new TextRun({ text: packageLabel, bold: true, size: 21, color: "163459" }),
+                          new TextRun({ text: packageValue, bold: true, size: 21, color: "163459" }),
                         ],
                       }),
                     ],
@@ -503,24 +515,88 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
                 }),
               ]),
 
-          // SECTION 11
-          sectionTitle("SECTION 11: PROGRAM INFORMATION & ACKNOWLEDGEMENT"),
-          new Paragraph({
-            spacing: { after: 120 },
-            children: [
-              new TextRun({
-                text: "• The Premium Personalized Autism Care Program is a three-month support program with a fee of ₦1,650,000.\n" +
-                      "• Program components include comprehensive intake assessment, an individualized three-phase care plan, individual nutrition guidance, parent coaching, a dedicated case coordinator, progress reports and priority virtual support.\n" +
-                      "• Therapy, laboratory tests, external specialist consultations, specialist fees and shipping are quoted separately where applicable.\n" +
-                      "• The care plan is prepared after appropriate assessment and may be adjusted according to the child’s needs and progress.\n" +
-                      "• The program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.\n" +
-                      "• No cure or specific clinical outcome is promised. Progress varies between children.\n" +
-                      "• I will provide accurate and complete information, including the child’s medications, supplements, allergies and relevant medical history.",
-                size: 19,
-                color: "2d3748",
-              }),
-            ],
-          }),
+          // SECTION 11 / 12
+          ...(isCoreHolistic
+            ? [
+                sectionTitle("SECTION 11: CORE HOLISTIC PROGRAM INFORMATION"),
+                new Paragraph({
+                  spacing: { after: 80 },
+                  children: [
+                    new TextRun({
+                      text: "The RIDOH Core Holistic Program is a structured three-phase autism support package. The program components shown in the program information include:",
+                      size: 19,
+                      color: "2d3748",
+                    }),
+                  ],
+                }),
+                checkboxList(
+                  [
+                    "Assessment & initial support",
+                    "Personalized ongoing support",
+                    "Review & maintenance",
+                    "RIDOH three-phase herbal package",
+                    "Nutrition guidance",
+                    "Scheduled reviews",
+                  ],
+                  data.coreHolisticComponents && data.coreHolisticComponents.length > 0
+                    ? data.coreHolisticComponents
+                    : [
+                        "Assessment & initial support",
+                        "Personalized ongoing support",
+                        "Review & maintenance",
+                        "RIDOH three-phase herbal package",
+                        "Nutrition guidance",
+                        "Scheduled reviews",
+                      ]
+                ),
+                new Paragraph({
+                  spacing: { before: 80, after: 120 },
+                  children: [
+                    new TextRun({
+                      text: "Superfood, camel milk and shipping are arranged separately and are not included in the standard three-phase package. Please ask the RIDOH team to confirm the current written itemization and schedule before enrollment.\n" +
+                            "The exact recommendations and suitability of any product or intervention must be reviewed against the child’s age, medical history, allergies and current medications by an appropriately qualified healthcare professional.",
+                      size: 19,
+                      color: "2d3748",
+                    }),
+                  ],
+                }),
+                sectionTitle("SECTION 12: PARENT / GUARDIAN ACKNOWLEDGEMENT"),
+                new Paragraph({
+                  spacing: { after: 120 },
+                  children: [
+                    new TextRun({
+                      text: "• I have provided information that is accurate and complete to the best of my knowledge.\n" +
+                            "• I have disclosed the child’s current medicines, supplements, allergies and relevant medical history.\n" +
+                            "• I understand that an individual assessment is required before a care plan is finalized.\n" +
+                            "• I understand that superfood, camel milk and shipping are arranged separately, unless confirmed otherwise in writing.\n" +
+                            "• I understand that this program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.\n" +
+                            "• I understand that no cure or specific clinical outcome is promised and that progress varies between children.\n" +
+                            "• I will consult the child’s treating clinician before changing or stopping prescribed treatment.",
+                      size: 19,
+                      color: "2d3748",
+                    }),
+                  ],
+                }),
+              ]
+            : [
+                sectionTitle("SECTION 11: PROGRAM INFORMATION & ACKNOWLEDGEMENT"),
+                new Paragraph({
+                  spacing: { after: 120 },
+                  children: [
+                    new TextRun({
+                      text: "• The Premium Personalized Autism Care Program is a structured three-month support program.\n" +
+                            "• Program components include comprehensive intake assessment, an individualized three-phase care plan, individual nutrition guidance, parent coaching, a dedicated case coordinator, progress reports and priority virtual support.\n" +
+                            "• Therapy, laboratory tests, external specialist consultations and shipping are arranged separately where applicable.\n" +
+                            "• The care plan is prepared after appropriate assessment and may be adjusted according to the child’s needs and progress.\n" +
+                            "• The program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.\n" +
+                            "• No cure or specific clinical outcome is promised. Progress varies between children.\n" +
+                            "• I will provide accurate and complete information, including the child’s medications, supplements, allergies and relevant medical history.",
+                      size: 19,
+                      color: "2d3748",
+                    }),
+                  ],
+                }),
+              ]),
 
           field("Parent / Guardian full name", data.ackParentFullName || data.parentFullName),
           field("Signature (typed confirmation)", data.typedSignature),
@@ -593,7 +669,7 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
             alignment: AlignmentType.CENTER,
             children: [
               new TextRun({
-                text: "Mainland: House 67, BH Street, Shagari Estate, along Ayobo–Ipaja Road, Lagos.   |   Island: 15 Akinyemi Street, Awoyaya Bus Stop, Ibeju Lekki Expressway, Lagos.",
+                text: "67 B H St, Ipaja, Lagos State 102213, Nigeria",
                 size: 16,
                 color: "718096",
               }),

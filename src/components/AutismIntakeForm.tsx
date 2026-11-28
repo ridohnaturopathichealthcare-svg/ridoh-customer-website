@@ -101,14 +101,34 @@ const INITIAL_FORM_DATA: AutismIntakeData = {
   // Section 10
   selectedDocumentTypes: [],
 
-  // Section 11
+  // Section 11 / 12
+  coreHolisticComponents: [
+    "Assessment & initial support",
+    "Personalized ongoing support",
+    "Review & maintenance",
+    "RIDOH three-phase herbal package",
+    "Nutrition guidance",
+    "Scheduled reviews",
+  ],
   termsAcknowledged: false,
   ackParentFullName: "",
   typedSignature: "",
   signatureDate: new Date().toISOString().slice(0, 10),
+
+  selectedProgram: "Premium Personalized Autism Care Program",
+  programPackage: "3 Months",
 };
 
-const SECTIONS = [
+const CORE_HOLISTIC_COMPONENT_OPTIONS = [
+  "Assessment & initial support",
+  "Personalized ongoing support",
+  "Review & maintenance",
+  "RIDOH three-phase herbal package",
+  "Nutrition guidance",
+  "Scheduled reviews",
+];
+
+const PREMIUM_SECTIONS = [
   "1. Parent Info",
   "2. Child Info",
   "3. Diagnosis & History",
@@ -122,11 +142,47 @@ const SECTIONS = [
   "11. Acknowledgement",
 ];
 
-const DRAFT_SESSION_KEY = "ridoh_autism_draft_session";
-const DRAFT_OPTIN_KEY = "ridoh_autism_draft_optin";
+const CORE_HOLISTIC_SECTIONS = [
+  "1. Parent Details",
+  "2. Child Details",
+  "3. Diagnosis & History",
+  "4. Developmental Profile",
+  "5. Medical & Health",
+  "6. Nutrition & Routine",
+  "7. Support History",
+  "8. Priorities & Goals",
+  "9. Family Participation",
+  "10. Supporting Documents",
+  "11. Program Information",
+  "12. Acknowledgement",
+];
 
-export default function AutismIntakeForm() {
-  const [formData, setFormData] = useState<AutismIntakeData>(INITIAL_FORM_DATA);
+interface AutismIntakeFormProps {
+  programType?: "premium-autism" | "core-holistic";
+}
+
+export default function AutismIntakeForm({
+  programType = "premium-autism",
+}: AutismIntakeFormProps) {
+  const isCoreHolistic = programType === "core-holistic";
+  const activeSections = isCoreHolistic ? CORE_HOLISTIC_SECTIONS : PREMIUM_SECTIONS;
+  const finalStepIndex = activeSections.length - 1;
+  const DRAFT_SESSION_KEY = isCoreHolistic
+    ? "ridoh_core_holistic_draft_session"
+    : "ridoh_autism_draft_session";
+  const DRAFT_OPTIN_KEY = isCoreHolistic
+    ? "ridoh_core_holistic_draft_optin"
+    : "ridoh_autism_draft_optin";
+
+  const [formData, setFormData] = useState<AutismIntakeData>({
+    ...INITIAL_FORM_DATA,
+    selectedProgram: isCoreHolistic
+      ? "Core Holistic Program"
+      : "Premium Personalized Autism Care Program",
+    programPackage: isCoreHolistic
+      ? "Three-Phase Package Structured Support"
+      : "3 Months",
+  });
   const [currentStep, setCurrentStep] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
@@ -276,7 +332,7 @@ export default function AutismIntakeForm() {
       if (!formData.currentAge.trim()) errors.currentAge = "Child's current age is required.";
     }
 
-    if (currentStep === 10) {
+    if (currentStep === finalStepIndex) {
       if (!formData.termsAcknowledged) errors.termsAcknowledged = "You must acknowledge program terms.";
       if (!formData.typedSignature.trim()) errors.typedSignature = "Typed confirmation signature is required.";
     }
@@ -287,7 +343,7 @@ export default function AutismIntakeForm() {
 
   const handleNext = () => {
     if (validateCurrentStep()) {
-      setCurrentStep((prev) => Math.min(prev + 1, SECTIONS.length - 1));
+      setCurrentStep((prev) => Math.min(prev + 1, activeSections.length - 1));
       window.scrollTo({ top: document.getElementById("autism-intake-container")?.offsetTop || 0, behavior: "smooth" });
     }
   };
@@ -332,7 +388,16 @@ export default function AutismIntakeForm() {
 
     try {
       const submitPayload = new FormData();
-      submitPayload.append("data", JSON.stringify(formData));
+      const finalData: AutismIntakeData = {
+        ...formData,
+        selectedProgram: isCoreHolistic
+          ? "Core Holistic Program"
+          : "Premium Personalized Autism Care Program",
+        programPackage: isCoreHolistic
+          ? "Three-Phase Package Structured Support"
+          : "3 Months",
+      };
+      submitPayload.append("data", JSON.stringify(finalData));
 
       files.forEach((file) => {
         submitPayload.append("files", file);
@@ -383,41 +448,45 @@ export default function AutismIntakeForm() {
     }
   };
 
-  // SUCCESS CONFIRMATION SCREEN
+  // SUCCESS CONFIRMATION SCREEN (No customer download buttons; clean reference & confirmation)
   if (submissionResult && submissionResult.success) {
     const formattedPhone = formatDisplayPhone(formData.whatsappNumber);
 
     return (
-      <div className="bg-white rounded-3xl border border-emerald-200 shadow-xl p-8 sm:p-12 text-center max-w-3xl mx-auto space-y-6">
+      <div className="bg-white rounded-3xl border border-emerald-200 shadow-xl p-8 sm:p-12 text-center max-w-3xl mx-auto space-y-6 animate-fadeIn">
         <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto shadow-sm">
           <CheckCircle2 className="w-10 h-10 stroke-[2.5]" />
         </div>
 
         <div className="space-y-2">
           <span className="text-xs font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-            Intake Completed &amp; Document Generated
+            Assessment Submitted &amp; Recorded
           </span>
           <h3 className="text-2xl sm:text-3xl font-extrabold text-ridoh-navy">
-            Intake Successfully Submitted!
+            Assessment Successfully Submitted!
           </h3>
           <p className="text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
-            Thank you for completing the comprehensive digital intake form for the{" "}
-            <span className="font-bold text-emerald-900">Premium Personalized Autism Care Program</span>.
-            Your formal clinical intake file has been created and securely archived.
+            Thank you for completing and signing the clinical assessment for the{" "}
+            <span className="font-bold text-emerald-900">
+              {isCoreHolistic ? "Core Holistic Program" : "Premium Personalized Autism Care Program"}
+            </span>.
+            Your submission has been securely saved for the RIDOH clinical team.
           </p>
         </div>
 
         {/* Reference details box */}
         <div className="p-5 rounded-2xl bg-[#fafcfa] border border-emerald-200 text-xs text-left max-w-lg mx-auto space-y-2">
           <div className="flex justify-between items-center py-1 border-b border-slate-100">
-            <span className="text-slate-500 font-medium">Intake Reference:</span>
+            <span className="text-slate-500 font-medium">Submission Reference:</span>
             <span className="font-mono font-bold text-ridoh-navy bg-slate-100 px-2 py-0.5 rounded">
               {submissionResult.intakeId}
             </span>
           </div>
           <div className="flex justify-between items-center py-1 border-b border-slate-100">
             <span className="text-slate-500 font-medium">Program Selected:</span>
-            <span className="font-semibold text-slate-800">Premium Personalized Autism Care Program</span>
+            <span className="font-semibold text-slate-800">
+              {isCoreHolistic ? "Core Holistic Program" : "Premium Personalized Autism Care Program"}
+            </span>
           </div>
           <div className="flex justify-between items-center py-1 border-b border-slate-100">
             <span className="text-slate-500 font-medium">Child&apos;s Full Name:</span>
@@ -427,52 +496,15 @@ export default function AutismIntakeForm() {
             <span className="text-slate-500 font-medium">Parent / Guardian:</span>
             <span className="font-semibold text-slate-800">{formData.parentFullName}</span>
           </div>
-          <div className="flex justify-between items-center py-1 border-b border-slate-100">
+          <div className="flex justify-between items-center py-1">
             <span className="text-slate-500 font-medium">Registered WhatsApp:</span>
             <span className="font-mono font-semibold text-emerald-800">{formattedPhone}</span>
           </div>
-          <div className="flex justify-between items-center py-1">
-            <span className="text-slate-500 font-medium">Program Fee / Duration:</span>
-            <span className="font-bold text-emerald-800">₦1,650,000 (3 Months)</span>
-          </div>
         </div>
 
-        {/* Download Generated Documents */}
-        <div className="space-y-3 pt-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
-            Download Your Completed Intake Document
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            {submissionResult.pdfUrl && (
-              <a
-                href={submissionResult.pdfUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-md transition-all"
-              >
-                <FileText className="w-4 h-4 text-emerald-300" />
-                <span>Download PDF Document</span>
-              </a>
-            )}
-            {submissionResult.docxUrl && (
-              <a
-                href={submissionResult.docxUrl}
-                download
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-bold text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 shadow-xs transition-all"
-              >
-                <Download className="w-4 h-4 text-emerald-800" />
-                <span>Download Editable Word (.DOCX)</span>
-              </a>
-            )}
-          </div>
-          <p className="text-[11px] text-slate-500">
-            Your answers and uploaded attachments have been securely archived for the RIDOH clinical team.
-          </p>
-        </div>
-
-        <div className="pt-6 border-t border-slate-100 text-xs text-slate-600">
-          Our dedicated case coordinator will review your submitted history and reach out via WhatsApp at{" "}
-          <span className="font-semibold text-slate-900">{formattedPhone}</span> to confirm your consultation.
+        <div className="pt-4 border-t border-slate-100 text-xs text-slate-600 max-w-lg mx-auto leading-relaxed">
+          Please keep your submission reference (<strong className="font-mono text-ridoh-navy">{submissionResult.intakeId}</strong>) for your records. Our dedicated clinical coordinator and doctor will review your submitted assessment and reach out via WhatsApp at{" "}
+          <span className="font-semibold text-slate-900">{formattedPhone}</span> to discuss the next steps.
         </div>
       </div>
     );
@@ -484,40 +516,58 @@ export default function AutismIntakeForm() {
       className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden"
     >
       {/* Banner */}
-      <div className="bg-ridoh-navy p-6 sm:p-8 text-white relative">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="bg-ridoh-navy p-6 sm:p-8 text-white relative overflow-hidden">
+        <div
+          className="absolute inset-0 bg-cover bg-center opacity-25 pointer-events-none"
+          style={{
+            backgroundImage: isCoreHolistic
+              ? "url('/images/programmes/core-holistic-program.jpg')"
+              : "url('/images/programmes/premium-autism-care.jpg')",
+          }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-ridoh-navy/95 via-ridoh-navy/85 to-ridoh-navy/70 pointer-events-none" />
+
+        <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="space-y-1 text-center md:text-left">
             <span className="inline-block px-3 py-0.5 rounded-full bg-emerald-600 text-[10px] font-bold uppercase tracking-wider text-white">
-              Clinical Digital Intake Form
+              {isCoreHolistic ? "Core Holistic Program Assessment" : "Clinical Digital Intake & Assessment"}
             </span>
             <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-              Premium Personalized Autism Care Program
+              {isCoreHolistic ? "Core Holistic Program" : "Premium Personalized Autism Care Program"}
             </h3>
             <p className="text-xs text-slate-300">
-              Program Fee: <span className="text-emerald-300 font-bold">₦1,650,000</span> • Duration: <span className="font-semibold text-white">3 Months</span>
+              {isCoreHolistic ? (
+                <>
+                  Package: <span className="font-semibold text-white">Three-Phase Package Structured Support</span> • <span className="text-emerald-300 font-semibold">12-Section Parent &amp; Child Assessment</span>
+                </>
+              ) : (
+                <>
+                  Duration: <span className="font-semibold text-white">3 Months</span> • <span className="text-emerald-300 font-semibold">Complete, Review, Sign &amp; Submit Online</span>
+                </>
+              )}
             </p>
           </div>
 
           <div className="text-right text-xs bg-white/10 px-4 py-2 rounded-xl backdrop-blur-xs border border-white/15">
             <span className="block text-slate-300">Progress</span>
             <span className="text-base font-bold text-emerald-300">
-              Section {currentStep + 1} of {SECTIONS.length}
+              Section {currentStep + 1} of {activeSections.length}
             </span>
           </div>
         </div>
 
         {/* Progress Bar */}
-        <div className="w-full bg-slate-700/60 rounded-full h-1.5 mt-6 overflow-hidden">
+        <div className="relative z-10 w-full bg-slate-700/60 rounded-full h-1.5 mt-6 overflow-hidden">
           <div
             className="bg-emerald-400 h-1.5 rounded-full transition-all duration-300"
-            style={{ width: `${((currentStep + 1) / SECTIONS.length) * 100}%` }}
+            style={{ width: `${((currentStep + 1) / activeSections.length) * 100}%` }}
           />
         </div>
       </div>
 
       {/* Step Pills Navigation */}
       <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 overflow-x-auto flex items-center gap-2 text-xs scrollbar-none">
-        {SECTIONS.map((name, idx) => (
+        {activeSections.map((name, idx) => (
           <button
             key={idx}
             type="button"
@@ -698,8 +748,17 @@ export default function AutismIntakeForm() {
                       <button
                         key={mode}
                         type="button"
-                        onClick={() => saveDraft({ ...formData, preferredConsultation: mode })}
-                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all ${
+                        onClick={() =>
+                          saveDraft({
+                            ...formData,
+                            preferredConsultation: mode,
+                            preferredClinicLocation:
+                              mode === "Physical"
+                                ? "67 B H St, Ipaja, Lagos State 102213, Nigeria"
+                                : "",
+                          })
+                        }
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                           formData.preferredConsultation === mode
                             ? "bg-emerald-50 border-emerald-600 text-emerald-950"
                             : "bg-white border-slate-200 text-slate-600"
@@ -711,6 +770,25 @@ export default function AutismIntakeForm() {
                   </div>
                 </div>
               </div>
+
+              {/* Conditional Follow-up: Clinic Location shown when Physical consultation is selected */}
+              {formData.preferredConsultation === "Physical" && (
+                <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-2 animate-fadeIn">
+                  <label className="block text-xs font-bold text-ridoh-navy uppercase">
+                    9. Physical Clinic Location
+                  </label>
+                  <div className="flex items-center gap-2.5 p-3 rounded-xl border bg-white border-emerald-600 text-emerald-950 shadow-2xs text-xs font-semibold">
+                    <input
+                      type="radio"
+                      name="preferredClinicLocation"
+                      checked
+                      readOnly
+                      className="text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span>67 B H St, Ipaja, Lagos State 102213, Nigeria</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -815,15 +893,48 @@ export default function AutismIntakeForm() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    7. Does the child attend school? If yes, state type
+                    7. Does the child attend school?
                   </label>
-                  <input
-                    type="text"
-                    value={formData.attendsSchool}
-                    onChange={(e) => saveDraft({ ...formData, attendsSchool: e.target.value })}
-                    placeholder="e.g. Yes - Mainstream nursery with shadow teacher / Not yet"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
-                  />
+                  <div className="flex items-center gap-4 mt-1 mb-2">
+                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        name="attendsSchoolToggle"
+                        checked={formData.attendsSchool !== "No"}
+                        onChange={() =>
+                          saveDraft({
+                            ...formData,
+                            attendsSchool:
+                              formData.attendsSchool === "No" ? "Yes" : formData.attendsSchool,
+                          })
+                        }
+                        className="text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>Yes</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        name="attendsSchoolToggle"
+                        checked={formData.attendsSchool === "No"}
+                        onChange={() => saveDraft({ ...formData, attendsSchool: "No" })}
+                        className="text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>No (Not currently enrolled)</span>
+                    </label>
+                  </div>
+                  {/* Conditional Follow-up: Only show school type if child attends school */}
+                  {formData.attendsSchool !== "No" && (
+                    <input
+                      type="text"
+                      value={formData.attendsSchool === "Yes" ? "" : formData.attendsSchool}
+                      onChange={(e) =>
+                        saveDraft({ ...formData, attendsSchool: e.target.value || "Yes" })
+                      }
+                      placeholder="State school type (e.g. Mainstream nursery with shadow teacher, Special Ed)"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 animate-fadeIn"
+                    />
+                  )}
                 </div>
 
                 <div>
@@ -871,33 +982,36 @@ export default function AutismIntakeForm() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    2. Who made the diagnosis / assessment, and when?
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.diagnosingProfessional || ""}
-                    onChange={(e) => saveDraft({ ...formData, diagnosingProfessional: e.target.value })}
-                    placeholder="e.g. Paediatric Neurologist at LUTH, March 2025"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
+              {/* Conditional Follow-up: Only ask who made the diagnosis and support level if diagnosis is 'Yes' or 'Assessment pending' */}
+              {formData.autismDiagnosis !== "No" && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 animate-fadeIn">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      2. Who made the diagnosis / assessment, and when?
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.diagnosingProfessional || ""}
+                      onChange={(e) => saveDraft({ ...formData, diagnosingProfessional: e.target.value })}
+                      placeholder="e.g. Paediatric Neurologist at LUTH, March 2025"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    3. Level of support needs communicated
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.supportLevelCommunicated || ""}
-                    onChange={(e) => saveDraft({ ...formData, supportLevelCommunicated: e.target.value })}
-                    placeholder="e.g. Level 2, Moderate support, or Not specified"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      3. Level of support needs communicated
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.supportLevelCommunicated || ""}
+                      onChange={(e) => saveDraft({ ...formData, supportLevelCommunicated: e.target.value })}
+                      placeholder="e.g. Level 2, Moderate support, or Not specified"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
@@ -1139,18 +1253,21 @@ export default function AutismIntakeForm() {
                 ))}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  1. Details, including dates where known
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.medicalDetails || ""}
-                  onChange={(e) => saveDraft({ ...formData, medicalDetails: e.target.value })}
-                  placeholder="Provide specific details regarding any checked conditions..."
-                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
+              {/* Conditional Follow-up: Only show details textarea if one or more medical conditions are checked */}
+              {formData.medicalConditions.length > 0 && (
+                <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-200 animate-fadeIn">
+                  <label className="block text-xs font-bold text-ridoh-navy uppercase mb-1">
+                    1. Details for Selected Conditions ({formData.medicalConditions.length}), Including Dates Where Known
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formData.medicalDetails || ""}
+                    onChange={(e) => saveDraft({ ...formData, medicalDetails: e.target.value })}
+                    placeholder="Provide specific details regarding the medical conditions selected above..."
+                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -1262,15 +1379,43 @@ export default function AutismIntakeForm() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  4. Does the child have a restricted or selective diet? Please explain
+                  4. Does the child have a restricted or selective diet?
                 </label>
-                <input
-                  type="text"
-                  value={formData.selectiveDietExplanation || ""}
-                  onChange={(e) => saveDraft({ ...formData, selectiveDietExplanation: e.target.value })}
-                  placeholder="e.g. Very selective, accepts less than 10 foods..."
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
-                />
+                <div className="flex items-center gap-4 mt-1 mb-2">
+                  {(["Yes", "No"] as const).map((opt) => (
+                    <label key={opt} className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                      <input
+                        type="radio"
+                        name="hasSelectiveDiet"
+                        checked={(formData.hasSelectiveDiet || (formData.selectiveDietExplanation ? "Yes" : "No")) === opt}
+                        onChange={() =>
+                          saveDraft({
+                            ...formData,
+                            hasSelectiveDiet: opt,
+                            selectiveDietExplanation: opt === "No" ? "" : formData.selectiveDietExplanation,
+                          })
+                        }
+                        className="text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+                {(formData.hasSelectiveDiet === "Yes" || Boolean(formData.selectiveDietExplanation)) && (
+                  <input
+                    type="text"
+                    value={formData.selectiveDietExplanation || ""}
+                    onChange={(e) =>
+                      saveDraft({
+                        ...formData,
+                        hasSelectiveDiet: "Yes",
+                        selectiveDietExplanation: e.target.value,
+                      })
+                    }
+                    placeholder="Please explain the restricted or selective diet (e.g. accepts less than 10 foods)..."
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm animate-fadeIn"
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1371,46 +1516,51 @@ export default function AutismIntakeForm() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                  1. Current services &amp; how often received
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.currentInterventionsDetails || ""}
-                  onChange={(e) => saveDraft({ ...formData, currentInterventionsDetails: e.target.value })}
-                  placeholder="e.g. Speech therapy 2x weekly, OT once weekly..."
-                  className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
-                />
-              </div>
+              {/* Conditional Follow-up: Only reveal current services & helpful/unhelpful questions when at least one intervention is selected */}
+              {formData.interventionsReceived.length > 0 && (
+                <div className="space-y-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80 animate-fadeIn">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      1. Current services &amp; how often received
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={formData.currentInterventionsDetails || ""}
+                      onChange={(e) => saveDraft({ ...formData, currentInterventionsDetails: e.target.value })}
+                      placeholder="e.g. Speech therapy 2x weekly, OT once weekly..."
+                      className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    2. What has been helpful so far?
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={formData.helpfulInterventions || ""}
-                    onChange={(e) => saveDraft({ ...formData, helpfulInterventions: e.target.value })}
-                    placeholder="Strategies or therapies that produced progress..."
-                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                        2. What has been helpful so far?
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={formData.helpfulInterventions || ""}
+                        onChange={(e) => saveDraft({ ...formData, helpfulInterventions: e.target.value })}
+                        placeholder="Strategies or therapies that produced progress..."
+                        className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                      />
+                    </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    3. What has not been helpful or caused concern?
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={formData.unhelpfulInterventions || ""}
-                    onChange={(e) => saveDraft({ ...formData, unhelpfulInterventions: e.target.value })}
-                    placeholder="Approaches that caused distress or had no effect..."
-                    className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm"
-                  />
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                        3. What has not been helpful or caused concern?
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={formData.unhelpfulInterventions || ""}
+                        onChange={(e) => saveDraft({ ...formData, unhelpfulInterventions: e.target.value })}
+                        placeholder="Approaches that caused distress or had no effect..."
+                        className="w-full px-4 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
@@ -1553,18 +1703,21 @@ export default function AutismIntakeForm() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    3. Preferred days / times for virtual reviews
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.preferredReviewTimes}
-                    onChange={(e) => saveDraft({ ...formData, preferredReviewTimes: e.target.value })}
-                    placeholder="e.g. Saturday mornings, or Tuesday evenings"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
-                  />
-                </div>
+                {/* Conditional Follow-up: Only ask preferred review times if parent can participate in coaching/reviews */}
+                {formData.canParticipateInCoaching !== "No" && (
+                  <div className="animate-fadeIn">
+                    <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                      3. Preferred days / times for scheduled reviews
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.preferredReviewTimes}
+                      onChange={(e) => saveDraft({ ...formData, preferredReviewTimes: e.target.value })}
+                      placeholder="e.g. Saturday mornings, or Tuesday evenings"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
@@ -1708,33 +1861,227 @@ export default function AutismIntakeForm() {
             </div>
           )}
 
-          {/* SECTION 11: PROGRAM INFORMATION & ACKNOWLEDGEMENT */}
-          {currentStep === 10 && (
+          {/* CORE HOLISTIC SECTION 11: CORE HOLISTIC PROGRAM INFORMATION */}
+          {isCoreHolistic && currentStep === 10 && (
             <div className="space-y-6 animate-fadeIn">
               <div className="border-b border-slate-100 pb-3">
                 <h4 className="text-lg font-bold text-ridoh-navy">
-                  Section 11: Program Information &amp; Acknowledgement
+                  Section 11: Core Holistic Program Information
                 </h4>
                 <p className="text-xs text-slate-500">
-                  Please review the terms of engagement and provide typed confirmation.
+                  Review the structured three-phase package components and clinical scope details before proceeding to acknowledgement.
                 </p>
               </div>
 
-              {/* Terms Callout */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2 leading-relaxed">
-                <p className="font-bold text-ridoh-navy">
-                  Program Conditions &amp; Clinical Boundaries:
+              <div className="p-5 rounded-2xl bg-purple-50/70 border border-purple-200 text-xs text-slate-700 space-y-4 leading-relaxed">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <p className="font-bold text-ridoh-navy text-sm">
+                    The RIDOH Core Holistic Program (Three-Phase Package • Structured Support)
+                  </p>
+                  <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-900 font-bold text-xs">
+                    Three-Phase Structured Package
+                  </span>
+                </div>
+
+                <p className="text-slate-700 font-medium">
+                  The RIDOH Core Holistic Program is a structured three-phase autism support package. The program components shown in the program information include:
                 </p>
-                <ul className="list-disc pl-5 space-y-1 text-slate-600">
-                  <li>The Premium Personalized Autism Care Program is a three-month support program with a fee of ₦1,650,000.</li>
-                  <li>Program components include comprehensive intake assessment, an individualized three-phase care plan, individual nutrition guidance, parent coaching, a dedicated case coordinator, progress reports and priority virtual support.</li>
-                  <li>Therapy, laboratory tests, external specialist consultations, specialist fees and shipping are quoted separately where applicable.</li>
-                  <li>The care plan is prepared after appropriate assessment and may be adjusted according to the child’s needs and progress.</li>
-                  <li>The program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.</li>
-                  <li>No cure or specific clinical outcome is promised. Progress varies between children.</li>
-                  <li>I will provide accurate and complete information, including the child’s medications, supplements, allergies and relevant medical history.</li>
-                </ul>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 py-1">
+                  {CORE_HOLISTIC_COMPONENT_OPTIONS.map((comp) => {
+                    const checked = (formData.coreHolisticComponents || []).includes(comp);
+                    return (
+                      <label
+                        key={comp}
+                        className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-medium cursor-pointer transition-all ${
+                          checked
+                            ? "bg-white border-purple-500 text-slate-900 shadow-2xs"
+                            : "bg-white/60 border-purple-200 text-slate-600 hover:bg-white"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => handleCheckboxToggle("coreHolisticComponents", comp)}
+                          className="w-4 h-4 rounded text-purple-700 focus:ring-purple-500 cursor-pointer"
+                        />
+                        <span>{comp}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs leading-relaxed">
+                  <strong>Package Scope &amp; Additional Items Notice:</strong> Superfood, camel milk and shipping are arranged separately and are not included in the standard three-phase package. Please ask the RIDOH team to confirm the current written itemization and schedule before enrollment.
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs leading-relaxed">
+                  <strong>Clinical Suitability Review:</strong> The exact recommendations and suitability of any product or intervention must be reviewed against the child’s age, medical history, allergies and current medications by an appropriately qualified healthcare professional.
+                </div>
               </div>
+            </div>
+          )}
+
+          {/* FINAL STEP: SECTION 11 (PREMIUM) OR SECTION 12 (CORE HOLISTIC) ACKNOWLEDGEMENT */}
+          {currentStep === finalStepIndex && (
+            <div className="space-y-6 animate-fadeIn">
+              <div className="border-b border-slate-100 pb-3">
+                <h4 className="text-lg font-bold text-ridoh-navy">
+                  {isCoreHolistic
+                    ? "Section 12: Review Answers & Parent / Guardian Acknowledgement"
+                    : "Section 11: Review Answers & Acknowledgement"}
+                </h4>
+                <p className="text-xs text-slate-500">
+                  Please review your entered answers below, confirm the acknowledgement statements, and sign to submit.
+                </p>
+              </div>
+
+              {/* Pre-Signature Answer Review Summary */}
+              <div className="p-5 rounded-2xl bg-[#f8fafc] border border-slate-200 space-y-4 text-xs">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+                  <span className="font-extrabold text-ridoh-navy uppercase tracking-wider text-xs">
+                    Review Your Assessment Summary Before Signing
+                  </span>
+                  <span className="text-[11px] text-emerald-800 font-semibold">
+                    Click any section pill above to edit
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-ridoh-navy">1. Parent / Guardian</span>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentStep(0)}
+                        className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                    <p className="text-slate-700">
+                      <strong>Name:</strong> {formData.parentFullName || "Not entered"} ({formData.relationshipToChild || "N/A"})
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>WhatsApp:</strong> {formatDisplayPhone(formData.whatsappNumber) || "Not entered"}
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>Consultation:</strong> {formData.preferredConsultation || "N/A"}
+                      {formData.preferredConsultation === "Physical" && formData.preferredClinicLocation
+                        ? ` (${formData.preferredClinicLocation})`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-ridoh-navy">2. Child’s Details</span>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentStep(1)}
+                        className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                    <p className="text-slate-700">
+                      <strong>Child Name:</strong> {formData.childFullName || "Not entered"}
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>DOB / Age:</strong> {formData.dateOfBirth || "N/A"} ({formData.currentAge || "N/A"}) • {formData.sex || "N/A"}
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>Schooling:</strong> {formData.attendsSchool || "N/A"}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-ridoh-navy">3–5. Clinical &amp; Medical Profile</span>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentStep(2)}
+                        className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                    <p className="text-slate-700">
+                      <strong>Autism Diagnosis:</strong> {formData.autismDiagnosis || "N/A"}
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>Developmental Patterns:</strong>{" "}
+                      {formData.speechPatterns.length +
+                        formData.socialPatterns.length +
+                        formData.behaviourPatterns.length}{" "}
+                      indicators selected
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>Medical Indicators:</strong>{" "}
+                      {formData.medicalConditions.length > 0
+                        ? formData.medicalConditions.join(", ")
+                        : "None selected"}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-ridoh-navy">8–10. Priorities &amp; Attachments</span>
+                      <button
+                        type="button"
+                        onClick={() => setCurrentStep(7)}
+                        className="text-[11px] font-bold text-emerald-700 hover:underline cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                    <p className="text-slate-700">
+                      <strong>Priority Areas:</strong>{" "}
+                      {formData.priorityAreas.length > 0
+                        ? formData.priorityAreas.join(", ")
+                        : "None selected"}
+                    </p>
+                    <p className="text-slate-700 truncate">
+                      <strong>Greatest Concern:</strong> {formData.greatestConcern || "Not specified"}
+                    </p>
+                    <p className="text-slate-700">
+                      <strong>Supporting Files Attached:</strong> {files.length} file(s)
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Terms Callout */}
+              {isCoreHolistic ? (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2.5 leading-relaxed">
+                  <p className="font-bold text-ridoh-navy">
+                    Parent / Guardian Acknowledgement Statements:
+                  </p>
+                  <ul className="list-disc pl-5 space-y-1.5 text-slate-700">
+                    <li>I have provided information that is accurate and complete to the best of my knowledge.</li>
+                    <li>I have disclosed the child’s current medicines, supplements, allergies and relevant medical history.</li>
+                    <li>I understand that an individual assessment is required before a care plan is finalized.</li>
+                    <li>I understand that superfood, camel milk and shipping are additional costs, unless confirmed otherwise in writing.</li>
+                    <li>I understand that this program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.</li>
+                    <li>I understand that no cure or specific clinical outcome is promised and that progress varies between children.</li>
+                    <li>I will consult the child’s treating clinician before changing or stopping prescribed treatment.</li>
+                  </ul>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-2 leading-relaxed">
+                  <p className="font-bold text-ridoh-navy">
+                    Assessment Acknowledgement &amp; Clinical Boundaries:
+                  </p>
+                  <ul className="list-disc pl-5 space-y-1 text-slate-600">
+                    <li>No upfront payment is required to complete, sign, and submit this clinical assessment.</li>
+                    <li>Program components include comprehensive intake assessment, an individualized three-phase care plan, individual nutrition guidance, parent coaching, a dedicated case coordinator, progress reports and priority virtual support.</li>
+                    <li>The care plan is prepared after appropriate assessment by our clinical team and may be adjusted according to the child’s needs and progress.</li>
+                    <li>The program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.</li>
+                    <li>No cure or specific clinical outcome is promised. Progress varies between children.</li>
+                    <li>I have provided accurate and complete information, including the child’s medications, supplements, allergies and relevant medical history.</li>
+                  </ul>
+                </div>
+              )}
 
               {/* NDPA Data Protection Notice */}
               <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-blue-950 space-y-1">
@@ -1758,7 +2105,7 @@ export default function AutismIntakeForm() {
                     className="mt-1 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                   />
                   <span className="text-xs font-medium text-slate-800 leading-relaxed">
-                    I have read, understood and accept all the program conditions, fee structure, and clinical boundaries stated above. <span className="text-red-500">*</span>
+                    I have read, understood and accept all the acknowledgement statements and clinical boundaries stated above. <span className="text-red-500">*</span>
                   </span>
                 </label>
                 {fieldErrors.termsAcknowledged && (
@@ -1766,7 +2113,7 @@ export default function AutismIntakeForm() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
                     Parent / Guardian Full Name <span className="text-red-500">*</span>
@@ -1783,7 +2130,7 @@ export default function AutismIntakeForm() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    Typed Signature (Confirmation) <span className="text-red-500">*</span>
+                    Signature (or Typed Confirmation) <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -1797,13 +2144,25 @@ export default function AutismIntakeForm() {
                     <p className="text-xs text-red-600 mt-1">{fieldErrors.typedSignature}</p>
                   )}
                 </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                    Date
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.signatureDate}
+                    onChange={(e) => saveDraft({ ...formData, signatureDate: e.target.value })}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
               </div>
 
               {/* Emergency Callout */}
               <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-3">
                 <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
                 <div className="text-xs text-red-900 leading-relaxed">
-                  <span className="font-bold">IMPORTANT MEDICAL NOTICE:</span> If your child has a seizure, sudden loss of skills, serious feeding or hydration problem, breathing difficulty, or another urgent medical concern, seek prompt care from an appropriately qualified health professional or emergency service. Do not stop prescribed treatment without speaking with the prescriber.
+                  <span className="font-bold">URGENT HEALTH CONCERNS:</span> For a seizure, sudden loss of previously acquired skills, serious feeding or hydration problem, breathing difficulty or another urgent medical concern, seek prompt care from an appropriately qualified health professional or emergency service. Do not stop prescribed treatment without speaking with the prescriber.
                 </div>
               </div>
             </div>
@@ -1832,13 +2191,13 @@ export default function AutismIntakeForm() {
               <div />
             )}
 
-            {currentStep < SECTIONS.length - 1 ? (
+            {currentStep < activeSections.length - 1 ? (
               <button
                 type="button"
                 onClick={handleNext}
                 className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-sm transition-all"
               >
-                <span>Continue to {SECTIONS[currentStep + 1]}</span>
+                <span>Continue to {activeSections[currentStep + 1]}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             ) : (
@@ -1850,12 +2209,12 @@ export default function AutismIntakeForm() {
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Generating Documents &amp; Submitting...</span>
+                    <span>Saving Your Assessment...</span>
                   </>
                 ) : (
                   <>
                     <FileCheck className="w-4 h-4 text-emerald-200" />
-                    <span>Submit Intake &amp; Generate Documents</span>
+                    <span>Sign &amp; Submit Assessment</span>
                   </>
                 )}
               </button>

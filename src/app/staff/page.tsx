@@ -39,6 +39,7 @@ interface IntakeSummary {
   parentName: string;
   whatsapp: string;
   preferredConsultation: string;
+  selectedProgram?: string;
   attachmentsCount?: number;
   createdAt: string;
   expiresAt: string;
@@ -165,6 +166,14 @@ export default function StaffPortalPage() {
         const data = await res.json();
         if (data.success && Array.isArray(data.intakes)) {
           setIntakes(data.intakes);
+          if (typeof window !== "undefined") {
+            const params = new URLSearchParams(window.location.search);
+            const refParam = params.get("ref");
+            if (refParam && refParam.startsWith("RID-AUT-")) {
+              setSearchQuery(refParam);
+              viewIntakeDetails(refParam);
+            }
+          }
         }
       } else if (res.status === 401) {
         setIsAuthenticated(false);
@@ -324,15 +333,26 @@ export default function StaffPortalPage() {
     }, 800);
   };
 
-  // Filter intakes by reference, child name, parent name, or whatsapp
+  // Filter intakes by reference, child name, parent name, whatsapp, or submission date
   const filteredIntakes = intakes.filter((item) => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
+
+    const formattedDate = new Date(item.createdAt)
+      .toLocaleDateString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+      .toLowerCase();
+
     return (
       item.intakeId.toLowerCase().includes(q) ||
       item.childName.toLowerCase().includes(q) ||
       item.parentName.toLowerCase().includes(q) ||
-      item.whatsapp.toLowerCase().includes(q)
+      item.whatsapp.toLowerCase().includes(q) ||
+      item.createdAt.toLowerCase().includes(q) ||
+      formattedDate.includes(q)
     );
   });
 
@@ -535,13 +555,13 @@ export default function StaffPortalPage() {
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
-                Active Program
+                Active Programmes
               </span>
               <span className="text-sm font-bold text-slate-900 mt-1 block">
-                Autism Care (3 Mo)
+                Autism Care &amp; Core Holistic
               </span>
               <span className="text-[11px] font-semibold text-emerald-700 block">
-                Fee: ₦1,650,000
+                3-Month &amp; 3-Phase Protocols
               </span>
             </div>
             <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
@@ -593,7 +613,7 @@ export default function StaffPortalPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by ref (RID-AUT-...), child or parent name..."
+              placeholder="Search by ref (RID-AUT-...), name, phone, or date..."
               className="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900 placeholder:text-slate-400"
             />
             {searchQuery && (
@@ -744,6 +764,7 @@ export default function StaffPortalPage() {
                   <th className="py-3.5 px-4">Child&apos;s Name</th>
                   <th className="py-3.5 px-4">Parent / Guardian</th>
                   <th className="py-3.5 px-4">WhatsApp Contact</th>
+                  <th className="py-3.5 px-4">Programme</th>
                   <th className="py-3.5 px-4">Submitted Date</th>
                   <th className="py-3.5 px-4 text-center">Download Packet</th>
                   <th className="py-3.5 px-4 text-right">Actions</th>
@@ -752,7 +773,7 @@ export default function StaffPortalPage() {
               <tbody className="divide-y divide-slate-100">
                 {loadingIntakes ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-400">
+                    <td colSpan={9} className="py-12 text-center text-slate-400">
                       <div className="inline-flex items-center gap-2">
                         <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
                         <span>Loading clinical intake records...</span>
@@ -761,7 +782,7 @@ export default function StaffPortalPage() {
                   </tr>
                 ) : filteredIntakes.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500">
+                    <td colSpan={9} className="py-12 text-center text-slate-500">
                       {searchQuery ? (
                         <div>
                           <p className="font-semibold text-slate-700">No matching intake records found.</p>
@@ -841,6 +862,19 @@ export default function StaffPortalPage() {
                           </a>
                         </td>
 
+                        {/* Programme */}
+                        <td className="py-4 px-4 whitespace-nowrap">
+                          {intake.selectedProgram === "Core Holistic Program" ? (
+                            <span className="inline-block px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 font-semibold text-[10px] border border-purple-200">
+                              Core Holistic (3-Phase)
+                            </span>
+                          ) : (
+                            <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-semibold text-[10px] border border-emerald-200">
+                              Autism Care (3 Mo)
+                            </span>
+                          )}
+                        </td>
+
                         {/* Submitted Date */}
                         <td className="py-4 px-4 text-slate-500 whitespace-nowrap">
                           {new Date(intake.createdAt).toLocaleDateString("en-GB", {
@@ -858,20 +892,20 @@ export default function StaffPortalPage() {
                             <button
                               type="button"
                               onClick={(e) => handleDownloadSingle(intake.intakeId, "pdf", e)}
-                              title={`Download completed PDF packet for ${intake.intakeId}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-xs transition-all cursor-pointer"
+                              title={`Generate and download lightweight clinical PDF for ${intake.intakeId}`}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 shadow-xs transition-all cursor-pointer"
                             >
-                              <FileText className="w-3.5 h-3.5 text-emerald-300" />
-                              <span>PDF</span>
+                              <Download className="w-3.5 h-3.5 text-emerald-200" />
+                              <span>Download PDF</span>
                             </button>
 
                             <button
                               type="button"
                               onClick={(e) => handleDownloadSingle(intake.intakeId, "docx", e)}
                               title={`Download editable Word (.DOCX) packet for ${intake.intakeId}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-950 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 transition-all cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-ridoh-navy bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-all cursor-pointer"
                             >
-                              <Download className="w-3.5 h-3.5 text-emerald-700" />
+                              <FileText className="w-3.5 h-3.5 text-slate-600" />
                               <span>Word</span>
                             </button>
 
@@ -922,9 +956,12 @@ export default function StaffPortalPage() {
             {/* Modal Header */}
             <div className="p-6 bg-ridoh-navy text-white flex items-center justify-between border-b border-slate-800">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                     {selectedIntake.intakeId}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30 text-[10px] font-bold">
+                    {selectedIntake.data.selectedProgram || "Premium Personalized Autism Care Program"}
                   </span>
                   <span className="text-xs text-slate-300">
                     Submitted: {new Date(selectedIntake.createdAt).toLocaleString("en-GB")}
@@ -1257,10 +1294,43 @@ export default function StaffPortalPage() {
                 )}
               </div>
 
-              {/* SECTION 11: CONFIRMATION & SIGNATURE */}
+              {/* SECTION 11 (CORE HOLISTIC PROGRAM INFORMATION) */}
+              {selectedIntake.data.selectedProgram === "Core Holistic Program" && (
+                <div className="p-4 rounded-2xl bg-purple-50/60 border border-purple-200/80 space-y-3">
+                  <h4 className="font-bold text-sm text-ridoh-navy border-b border-purple-200 pb-2">
+                    Section 11: Core Holistic Program Information (Three-Phase Package)
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      selectedIntake.data.coreHolisticComponents &&
+                      selectedIntake.data.coreHolisticComponents.length > 0
+                        ? selectedIntake.data.coreHolisticComponents
+                        : [
+                            "Assessment & initial support",
+                            "Personalized ongoing support",
+                            "Review & maintenance",
+                            "RIDOH three-phase herbal package",
+                            "Nutrition guidance",
+                            "Scheduled reviews",
+                          ]
+                    ).map((comp, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2.5 py-1 bg-white border border-purple-200 rounded-lg text-[11px] font-medium text-purple-900"
+                      >
+                        ✓ {comp}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* SECTION 11 (PREMIUM) OR SECTION 12 (CORE HOLISTIC): CONFIRMATION & SIGNATURE */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
                 <h4 className="font-bold text-sm text-ridoh-navy border-b border-slate-200 pb-2">
-                  Section 11: Acknowledgement &amp; Typed Signature
+                  {selectedIntake.data.selectedProgram === "Core Holistic Program"
+                    ? "Section 12: Parent / Guardian Acknowledgement & Signature"
+                    : "Section 11: Acknowledgement & Typed Signature"}
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>

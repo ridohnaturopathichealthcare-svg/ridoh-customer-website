@@ -9,8 +9,7 @@ import {
   DEFAULT_PARENT_TOKEN_EXPIRY_DAYS,
 } from "@/lib/autism-intake-storage";
 import { validateUploadedFile, MAX_BATCH_SIZE } from "@/lib/upload-security";
-import { generateIntakeDocx } from "@/lib/generate-intake-docx";
-import { generateIntakePdf } from "@/lib/generate-intake-pdf";
+import { sendIntakeNotificationEmail } from "@/lib/email-notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -175,23 +174,11 @@ export async function POST(req: NextRequest) {
     });
     data.attachmentsList = uploadedAttachments;
 
-    // 1. Generate DOCX
-    const docxBuffer = await generateIntakeDocx(data);
-    await saveIntakeFile(
-      intakeId,
-      `${intakeId}-intake.docx`,
-      docxBuffer,
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    );
-
-    // 2. Generate PDF
-    const pdfBuffer = await generateIntakePdf(data);
-    await saveIntakeFile(intakeId, `${intakeId}-intake.pdf`, pdfBuffer, "application/pdf");
-
-    // 3. Save structured metadata record in persistent storage (7-day validity)
+    // 1. Save structured metadata record in persistent storage (Supabase / Netlify Blobs)
+    // Lightweight PDFs are generated on demand when authorised staff clicks Download PDF.
     await saveIntakeRecord(intakeId, data, downloadToken, DEFAULT_PARENT_TOKEN_EXPIRY_DAYS);
 
-    // Audit log submission
+    // 2. Audit log submission
     await logAuditAccess({
       intakeId,
       action: "INTAKE_SUBMISSION_COMPLETED",
@@ -200,17 +187,23 @@ export async function POST(req: NextRequest) {
       clientIp,
     });
 
-    const docxUrl = `/api/intake/download?id=${intakeId}&token=${downloadToken}&format=docx`;
-    const pdfUrl = `/api/intake/download?id=${intakeId}&token=${downloadToken}&format=pdf`;
+    // 3. Send privacy-safe Gmail notification AFTER submission is securely saved
+    const siteOrigin = new URL(req.url).origin;
+    await sendIntakeNotificationEmail({
+      customerName: data.parentFullName,
+      programme: data.selectedProgram || "Premium Personalized Autism Care Program",
+      reference: intakeId,
+      submissionDate: data.submissionDateFormatted,
+      siteOrigin,
+    }).catch((err) => {
+      console.error("[Email Notification] Non-blocking notification error:", err?.message || err);
+    });
 
     const result: IntakeSubmissionResult = {
       success: true,
       intakeId,
-      downloadToken,
       message:
-        "Your comprehensive intake has been recorded and your formal intake documents have been automatically generated. Download links are valid for 7 days.",
-      docxUrl,
-      pdfUrl,
+        "Your clinical assessment has been securely submitted and recorded. Our clinical care team will review your submission and follow up with you shortly.",
     };
 
     return NextResponse.json(result, { status: 200 });

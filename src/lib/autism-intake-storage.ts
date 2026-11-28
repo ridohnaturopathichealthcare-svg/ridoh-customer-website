@@ -4,6 +4,16 @@ import crypto from "crypto";
 import os from "os";
 import { getStore } from "@netlify/blobs";
 import { AutismIntakeData } from "./autism-intake-types";
+import {
+  isSupabaseConfigured,
+  saveRecordToSupabase,
+  getRecordFromSupabase,
+  listRecordsFromSupabase,
+  saveAttachmentToSupabase,
+  getAttachmentFromSupabase,
+  deleteRecordFromSupabase,
+  saveAuditLogToSupabase,
+} from "./supabase-storage";
 
 // ==========================================
 // ENVIRONMENT & CREDENTIAL MANAGEMENT
@@ -254,21 +264,43 @@ export async function saveIntakeRecord(
     data,
   };
 
+  let persistedToCloud = false;
+
+  // 1. Primary Target: Supabase Database (public.clinical_intakes)
+  if (isSupabaseConfigured()) {
+    try {
+      await saveRecordToSupabase(metadata);
+      persistedToCloud = true;
+    } catch (err: any) {
+      console.error("[Storage] Supabase write failed:", err?.message || err);
+      if (!isNetlifyBlobsActive()) {
+        throw new Error(`Persistent storage write failed: ${err?.message || "Supabase error"}`);
+      }
+    }
+  }
+
+  // 2. Secondary / Preservation Target: Netlify Blobs
   if (isNetlifyBlobsActive()) {
     try {
       const store = getBlobsStore();
       await store.setJSON(`intakes/${cleanId}/data.json`, metadata);
-      return;
+      persistedToCloud = true;
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs write failed:", err?.message || err);
-      throw new Error(`Persistent storage write failed: ${err?.message || "Netlify Blobs error"}`);
+      if (!persistedToCloud) {
+        throw new Error(`Persistent storage write failed: ${err?.message || "Netlify Blobs error"}`);
+      }
     }
+  }
+
+  if (persistedToCloud) {
+    return;
   }
 
   // Production check: Never silently write to ephemeral local filesystem in production!
   if (isProduction()) {
     throw new Error(
-      "Netlify Blobs persistent storage is not available in production environment. Aborting to prevent data loss."
+      "Persistent storage (Supabase or Netlify Blobs) is not available in production environment. Aborting to prevent data loss."
     );
   }
 
@@ -286,19 +318,28 @@ export async function getIntakeRecord(
 ): Promise<StoredIntakeRecord | null> {
   const cleanId = sanitizeIntakeId(intakeId);
 
+  // 1. Check Supabase Database first
+  if (isSupabaseConfigured()) {
+    try {
+      const sbRecord = await getRecordFromSupabase(cleanId);
+      if (sbRecord) return sbRecord;
+    } catch (err: any) {
+      console.error("[Storage] Supabase read error:", err?.message || err);
+    }
+  }
+
+  // 2. Fallback to Netlify Blobs (preserves all existing records)
   if (isNetlifyBlobsActive()) {
     try {
       const store = getBlobsStore();
       const data = await store.get(`intakes/${cleanId}/data.json`, { type: "json" });
       if (data) return data as StoredIntakeRecord;
-      return null;
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs read failed:", err?.message || err);
-      return null;
     }
   }
 
-  // Local filesystem (Development/Test only)
+  // 3. Local filesystem (Development/Test only)
   const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
   if (!fs.existsSync(metaPath)) return null;
 
@@ -312,7 +353,7 @@ export async function getIntakeRecord(
 }
 
 /**
- * Saves a binary file (DOCX, PDF, or uploaded attachment) into persistent storage.
+ * Saves a supporting attachment or binary file into persistent private storage.
  */
 export async function saveIntakeFile(
   intakeId: string,
@@ -322,7 +363,22 @@ export async function saveIntakeFile(
 ): Promise<void> {
   const cleanId = sanitizeIntakeId(intakeId);
   const safeName = path.basename(fileName);
+  let persistedToCloud = false;
 
+  // 1. Primary Target: Supabase Private Storage Bucket
+  if (isSupabaseConfigured()) {
+    try {
+      await saveAttachmentToSupabase(cleanId, safeName, buffer, mimeType);
+      persistedToCloud = true;
+    } catch (err: any) {
+      console.error("[Storage] Supabase Storage write failed:", err?.message || err);
+      if (!isNetlifyBlobsActive()) {
+        throw new Error(`Persistent file storage failed: ${err?.message || "Supabase Storage error"}`);
+      }
+    }
+  }
+
+  // 2. Secondary / Preservation Target: Netlify Blobs
   if (isNetlifyBlobsActive()) {
     try {
       const store = getBlobsStore();
@@ -333,17 +389,23 @@ export async function saveIntakeFile(
       await store.set(`intakes/${cleanId}/${safeName}`, arrayBuffer, {
         metadata: { mimeType, size: String(buffer.length) },
       });
-      return;
+      persistedToCloud = true;
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs file write failed:", err?.message || err);
-      throw new Error(`Persistent file storage failed: ${err?.message || "Netlify Blobs error"}`);
+      if (!persistedToCloud) {
+        throw new Error(`Persistent file storage failed: ${err?.message || "Netlify Blobs error"}`);
+      }
     }
+  }
+
+  if (persistedToCloud) {
+    return;
   }
 
   // Production check
   if (isProduction()) {
     throw new Error(
-      "Netlify Blobs persistent storage is not available in production environment. Aborting to prevent data loss."
+      "Persistent file storage (Supabase or Netlify Blobs) is not available in production environment. Aborting to prevent data loss."
     );
   }
 
@@ -357,7 +419,7 @@ export async function saveIntakeFile(
 }
 
 /**
- * Retrieves a binary file from persistent storage.
+ * Retrieves a binary file (supporting attachment or legacy document) from persistent storage.
  */
 export async function getIntakeFile(
   intakeId: string,
@@ -366,6 +428,17 @@ export async function getIntakeFile(
   const cleanId = sanitizeIntakeId(intakeId);
   const safeName = path.basename(fileName);
 
+  // 1. Check Supabase Private Storage first
+  if (isSupabaseConfigured()) {
+    try {
+      const sbFile = await getAttachmentFromSupabase(cleanId, safeName);
+      if (sbFile) return sbFile;
+    } catch (err: any) {
+      console.error("[Storage] Supabase Storage read failed:", err?.message || err);
+    }
+  }
+
+  // 2. Check Netlify Blobs (preserves existing attachments)
   if (isNetlifyBlobsActive()) {
     try {
       const store = getBlobsStore();
@@ -379,14 +452,12 @@ export async function getIntakeFile(
           mimeType,
         };
       }
-      return null;
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs file read failed:", err?.message || err);
-      return null;
     }
   }
 
-  // Local filesystem (Development/Test only)
+  // 3. Local filesystem (Development/Test only)
   const filePath = path.join(LOCAL_STORAGE_ROOT, cleanId, safeName);
   if (!fs.existsSync(filePath)) return null;
 
@@ -410,7 +481,8 @@ export async function getIntakeFile(
 }
 
 /**
- * Lists intake records for authorized clinical staff.
+ * Lists intake records for authorized clinical staff across Supabase, Netlify Blobs, and local dev store.
+ * Deduplicates by intakeId so migrated and active records never duplicate.
  */
 export async function listIntakesForStaff(): Promise<
   Array<{
@@ -423,9 +495,26 @@ export async function listIntakesForStaff(): Promise<
     parentName: string;
     whatsapp: string;
     preferredConsultation: string;
+    selectedProgram?: string;
     attachmentsCount?: number;
+    storageSource?: string;
   }>
 > {
+  const mergedMap = new Map<string, any>();
+
+  // 1. Load from Supabase Database if configured
+  if (isSupabaseConfigured()) {
+    try {
+      const sbList = await listRecordsFromSupabase();
+      for (const item of sbList) {
+        mergedMap.set(item.intakeId, item);
+      }
+    } catch (err: any) {
+      console.error("[Storage] Supabase list failed:", err?.message || err);
+    }
+  }
+
+  // 2. Load from Netlify Blobs (ensures existing pre-migration records remain visible)
   if (isNetlifyBlobsActive()) {
     try {
       const store = getBlobsStore();
@@ -434,11 +523,10 @@ export async function listIntakesForStaff(): Promise<
         .map((b) => b.key)
         .filter((k) => k.endsWith("/data.json"));
 
-      const results: Array<any> = [];
       for (const key of recordKeys) {
         const record = (await store.get(key, { type: "json" })) as StoredIntakeRecord;
-        if (record && record.data) {
-          results.push({
+        if (record && record.data && !mergedMap.has(record.intakeId)) {
+          mergedMap.set(record.intakeId, {
             intakeId: record.intakeId,
             createdAt: record.createdAt,
             expiresAt: record.expiresAt,
@@ -448,46 +536,105 @@ export async function listIntakesForStaff(): Promise<
             parentName: record.data.parentFullName || "N/A",
             whatsapp: record.data.whatsappNumber || "N/A",
             preferredConsultation: record.data.preferredConsultation || "N/A",
+            selectedProgram: record.data.selectedProgram || "Premium Personalized Autism Care Program",
             attachmentsCount: record.data.attachmentsList?.length || 0,
+            storageSource: "netlify-blobs",
           });
         }
       }
-      return results.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs list failed:", err?.message || err);
-      return [];
     }
   }
 
-  // Local filesystem (Development/Test only)
-  if (!fs.existsSync(LOCAL_STORAGE_ROOT)) return [];
-
-  const dirs = fs.readdirSync(LOCAL_STORAGE_ROOT);
-  const results: Array<any> = [];
-
-  for (const dir of dirs) {
-    const record = await getIntakeRecord(dir);
-    if (record && record.data) {
-      results.push({
-        intakeId: record.intakeId || dir,
-        createdAt: record.createdAt,
-        expiresAt: record.expiresAt,
-        revoked: Boolean(record.revoked),
-        childName: record.data.childFullName || "N/A",
-        childAge: record.data.currentAge || "N/A",
-        parentName: record.data.parentFullName || "N/A",
-        whatsapp: record.data.whatsappNumber || "N/A",
-        preferredConsultation: record.data.preferredConsultation || "N/A",
-        attachmentsCount: record.data.attachmentsList?.length || 0,
-      });
+  // 3. Local filesystem (Development/Test only)
+  if (!isProduction() && fs.existsSync(LOCAL_STORAGE_ROOT)) {
+    const dirs = fs.readdirSync(LOCAL_STORAGE_ROOT);
+    for (const dir of dirs) {
+      if (!mergedMap.has(dir)) {
+        const record = await getIntakeRecord(dir);
+        if (record && record.data) {
+          const id = record.intakeId || dir;
+          mergedMap.set(id, {
+            intakeId: id,
+            createdAt: record.createdAt,
+            expiresAt: record.expiresAt,
+            revoked: Boolean(record.revoked),
+            childName: record.data.childFullName || "N/A",
+            childAge: record.data.currentAge || "N/A",
+            parentName: record.data.parentFullName || "N/A",
+            whatsapp: record.data.whatsappNumber || "N/A",
+            preferredConsultation: record.data.preferredConsultation || "N/A",
+            selectedProgram: record.data.selectedProgram || "Premium Personalized Autism Care Program",
+            attachmentsCount: record.data.attachmentsList?.length || 0,
+            storageSource: "local",
+          });
+        }
+      }
     }
   }
 
-  return results.sort(
+  return Array.from(mergedMap.values()).sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
+}
+
+/**
+ * Non-destructive migration helper: copies existing Netlify Blobs (or local) intake records
+ * and supporting attachments into Supabase Database & Private Storage without deleting old records.
+ */
+export async function migrateExistingRecordsToSupabase(): Promise<{
+  success: boolean;
+  migratedRecords: number;
+  migratedAttachments: number;
+  errors: string[];
+}> {
+  if (!isSupabaseConfigured()) {
+    return {
+      success: false,
+      migratedRecords: 0,
+      migratedAttachments: 0,
+      errors: ["Supabase is not configured (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY required)."],
+    };
+  }
+
+  let migratedRecords = 0;
+  let migratedAttachments = 0;
+  const errors: string[] = [];
+
+  const allSummaries = await listIntakesForStaff();
+  for (const item of allSummaries) {
+    try {
+      const record = await getIntakeRecord(item.intakeId);
+      if (!record) continue;
+
+      await saveRecordToSupabase(record);
+      migratedRecords++;
+
+      const attachments = record.data.attachmentsList || [];
+      for (const att of attachments) {
+        const fileData = await getIntakeFile(item.intakeId, att.savedName);
+        if (fileData) {
+          await saveAttachmentToSupabase(
+            item.intakeId,
+            att.savedName,
+            fileData.buffer,
+            att.mimeType || fileData.mimeType
+          );
+          migratedAttachments++;
+        }
+      }
+    } catch (err: any) {
+      errors.push(`${item.intakeId}: ${err?.message || "Migration error"}`);
+    }
+  }
+
+  return {
+    success: errors.length === 0,
+    migratedRecords,
+    migratedAttachments,
+    errors,
+  };
 }
 
 // ==========================================
@@ -531,7 +678,7 @@ export async function verifyIntakeAccess(
     return { authorized: true, role: "STAFF", reason: "AUTHORIZED" };
   }
 
-  // 3. Parent Download Token verification
+  // 4. Parent Download Token verification
   if (providedToken) {
     const record = await getIntakeRecord(cleanId);
     if (record) {
@@ -575,12 +722,18 @@ export async function revokeDownloadToken(
   record.revokedAt = new Date().toISOString();
   record.revocationReason = reason;
 
+  if (isSupabaseConfigured()) {
+    await saveRecordToSupabase(record);
+  }
+
   if (isNetlifyBlobsActive()) {
     const store = getBlobsStore();
     await store.setJSON(`intakes/${cleanId}/data.json`, record);
-  } else {
+  } else if (!isSupabaseConfigured()) {
     const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
-    fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
+    if (fs.existsSync(path.dirname(metaPath))) {
+      fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
+    }
   }
 
   return { success: true, message: `Download token for ${cleanId} has been successfully revoked.` };
@@ -610,12 +763,18 @@ export async function rotateDownloadToken(
   record.revokedAt = undefined;
   record.revocationReason = undefined;
 
+  if (isSupabaseConfigured()) {
+    await saveRecordToSupabase(record);
+  }
+
   if (isNetlifyBlobsActive()) {
     const store = getBlobsStore();
     await store.setJSON(`intakes/${cleanId}/data.json`, record);
-  } else {
+  } else if (!isSupabaseConfigured()) {
     const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
-    fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
+    if (fs.existsSync(path.dirname(metaPath))) {
+      fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
+    }
   }
 
   return {
@@ -633,6 +792,14 @@ export async function deleteIntakeRecord(
   intakeId: string
 ): Promise<{ success: boolean; message: string }> {
   const cleanId = sanitizeIntakeId(intakeId);
+  let deleted = false;
+
+  if (isSupabaseConfigured()) {
+    const record = await getRecordFromSupabase(cleanId);
+    const attNames = (record?.data?.attachmentsList || []).map((a) => a.savedName);
+    const sbDel = await deleteRecordFromSupabase(cleanId, attNames);
+    if (sbDel) deleted = true;
+  }
 
   if (isNetlifyBlobsActive()) {
     try {
@@ -641,9 +808,11 @@ export async function deleteIntakeRecord(
       for (const f of files.blobs) {
         await store.delete(f.key);
       }
-      return { success: true, message: `Record ${cleanId} permanently deleted.` };
+      deleted = true;
     } catch (err: any) {
-      return { success: false, message: `Deletion failed: ${err?.message || "Storage error"}` };
+      if (!deleted) {
+        return { success: false, message: `Deletion failed: ${err?.message || "Storage error"}` };
+      }
     }
   }
 
@@ -651,7 +820,11 @@ export async function deleteIntakeRecord(
   const intakeDir = path.join(LOCAL_STORAGE_ROOT, cleanId);
   if (fs.existsSync(intakeDir)) {
     fs.rmSync(intakeDir, { recursive: true, force: true });
-    return { success: true, message: `Record ${cleanId} permanently deleted from local store.` };
+    deleted = true;
+  }
+
+  if (deleted) {
+    return { success: true, message: `Record ${cleanId} permanently deleted.` };
   }
 
   return { success: false, message: "Record not found." };
@@ -684,6 +857,10 @@ export async function logAuditAccess(event: {
   };
 
   const logId = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
+
+  if (isSupabaseConfigured()) {
+    await saveAuditLogToSupabase(logId, entry);
+  }
 
   if (isNetlifyBlobsActive()) {
     try {

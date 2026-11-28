@@ -1,131 +1,231 @@
 "use client";
 
 import React from "react";
-import { Brain, Stethoscope, Sparkles, Pill, ArrowRight, Check } from "lucide-react";
+import Link from "next/link";
+import Image from "next/image";
+import { Brain, Stethoscope, Sparkles, ArrowRight, ExternalLink } from "lucide-react";
 
-export type IntakeMode = "autism-intake" | "standard-enquiry";
+export type IntakeMode = "autism-intake" | "core-holistic" | "standard-enquiry";
 
 interface ProgramSelectorProps {
-  currentMode: IntakeMode;
-  onSelectMode: (mode: IntakeMode, defaultInterest?: string) => void;
+  currentMode?: IntakeMode;
+  onSelectMode?: (mode: IntakeMode, defaultInterest?: string) => void;
+  darkSection?: boolean;
 }
 
-export default function ProgramSelector({
-  currentMode,
-  onSelectMode,
-}: ProgramSelectorProps) {
+export default function ProgramSelector({ darkSection = false }: ProgramSelectorProps) {
   return (
-    <div className="mb-10">
-      <div className="text-center max-w-2xl mx-auto mb-6">
-        <span className="text-xs font-bold uppercase tracking-widest text-emerald-800 bg-emerald-100/70 px-3.5 py-1 rounded-full">
-          Step 1: Select Your Program or Service
+    <div>
+      <div className="text-center max-w-2xl mx-auto mb-10">
+        <span
+          className={`text-xs font-bold uppercase tracking-widest px-4 py-1.5 rounded-full border ${
+            darkSection
+              ? "text-amber-300 bg-white/10 border-amber-400/30 backdrop-blur-xs"
+              : "text-emerald-800 bg-emerald-100/70 border-emerald-200"
+          }`}
+        >
+          Dedicated Registration &amp; Intake Portals
         </span>
-        <h3 className="text-xl sm:text-2xl font-extrabold text-ridoh-navy mt-2">
-          Choose Your Registration or Intake Pathway
+        <h3
+          className={`text-2xl sm:text-4xl font-extrabold mt-3 tracking-tight ${
+            darkSection ? "text-white" : "text-ridoh-navy"
+          }`}
+        >
+          Select Your Programme or Enquiry Page
         </h3>
-        <p className="text-xs sm:text-sm text-slate-600 mt-1">
-          Select the programme you wish to register for to load the appropriate digital application.
+        <p
+          className={`text-xs sm:text-sm mt-2 leading-relaxed ${
+            darkSection ? "text-slate-200" : "text-slate-600"
+          }`}
+        >
+          Each programme has its own dedicated page, programme guide, and online form. Click any pathway below to open its dedicated page.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
         
-        {/* CARD 1: Premium Personalized Autism Care Program */}
-        <div
-          onClick={() => onSelectMode("autism-intake")}
-          className={`cursor-pointer rounded-2xl p-6 border-2 transition-all relative flex flex-col justify-between ${
-            currentMode === "autism-intake"
-              ? "border-emerald-600 bg-emerald-50/40 shadow-md ring-2 ring-emerald-500/20"
-              : "border-slate-200 bg-white hover:border-emerald-300 hover:shadow-xs"
-          }`}
+        {/* CARD 1: /autism-care */}
+        <Link
+          href="/autism-care"
+          className="group rounded-3xl overflow-hidden border-2 border-emerald-400/40 hover:border-amber-400 bg-ridoh-navy shadow-xl hover:shadow-2xl transition-all duration-300 relative flex flex-col justify-between min-h-[430px]"
         >
-          {currentMode === "autism-intake" && (
-            <div className="absolute top-4 right-4 w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center">
-              <Check className="w-3.5 h-3.5 stroke-[3]" />
-            </div>
-          )}
+          {/* Full-Card Background Image */}
+          <Image
+            src="/images/programmes/premium-autism-care.jpg"
+            alt="Premium Personalized Autism Care Program"
+            fill
+            sizes="(max-width: 1024px) 100vw, 33vw"
+            className="object-cover object-top group-hover:scale-105 transition-transform duration-700"
+          />
+          {/* Dimmed Brand Gradient Overlay so writing is 100% legible */}
+          <div
+            className="absolute inset-0 pointer-events-none transition-all duration-300"
+            style={{
+              background:
+                "linear-gradient(to top, rgba(8, 22, 43, 0.96) 0%, rgba(16, 42, 73, 0.88) 52%, rgba(11, 30, 54, 0.45) 100%)",
+            }}
+          />
 
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px] uppercase tracking-wider">
-                Comprehensive 3-Month Program
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold text-[10px]">
-                Fee: ₦1,650,000
-              </span>
-            </div>
+          {/* Top Badges */}
+          <div className="relative z-10 p-6 flex items-center gap-2 flex-wrap">
+            <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[10px] uppercase tracking-wider shadow-sm">
+              3-Month Duration
+            </span>
+            <span className="px-3 py-1 rounded-full bg-emerald-500/90 text-white font-bold text-[10px] backdrop-blur-xs shadow-sm">
+              Personalized 3-Phase Protocol
+            </span>
+          </div>
 
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-xl bg-emerald-100/80 flex items-center justify-center text-emerald-800 flex-shrink-0">
+          {/* Bottom Content over Dimmed Image */}
+          <div className="relative z-10 p-6 pt-16 mt-auto">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-500/25 border border-emerald-400/40 backdrop-blur-xs flex items-center justify-center text-emerald-300 flex-shrink-0 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
                 <Brain className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-base font-bold text-ridoh-navy">
+                <h4 className="text-lg font-extrabold text-white leading-snug group-hover:text-amber-300 transition-colors">
                   Premium Personalized Autism Care Program
                 </h4>
-                <p className="text-[11px] text-emerald-800 font-medium">
-                  Parent &amp; Child Comprehensive Digital Intake
+                <p className="text-xs text-emerald-300 font-semibold">
+                  11-Section Clinical Digital Intake
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed mb-4">
-              Complete the formal 11-section clinical intake form online. Includes automatic document generation, developmental history, and supporting records upload.
+            <p className="text-xs text-slate-200 leading-relaxed mb-5">
+              Dedicated programme page and 11-section clinical intake form with individualized three-phase care plan, parent coaching, dedicated case coordinator, and clinical review.
             </p>
-          </div>
 
-          <div className="pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs font-bold text-emerald-800">
-            <span>{currentMode === "autism-intake" ? "Active Intake Form" : "Select & Open Intake Form"}</span>
-            <ArrowRight className="w-4 h-4" />
-          </div>
-        </div>
-
-        {/* CARD 2: General Registration / Product Enquiry */}
-        <div
-          onClick={() => onSelectMode("standard-enquiry")}
-          className={`cursor-pointer rounded-2xl p-6 border-2 transition-all relative flex flex-col justify-between ${
-            currentMode === "standard-enquiry"
-              ? "border-emerald-600 bg-emerald-50/40 shadow-md ring-2 ring-emerald-500/20"
-              : "border-slate-200 bg-white hover:border-emerald-300 hover:shadow-xs"
-          }`}
-        >
-          {currentMode === "standard-enquiry" && (
-            <div className="absolute top-4 right-4 w-6 h-6 rounded-full bg-emerald-600 text-white flex items-center justify-center">
-              <Check className="w-3.5 h-3.5 stroke-[3]" />
-            </div>
-          )}
-
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-900 font-bold text-[10px] uppercase tracking-wider">
-                General Enquiry &amp; Other Services
+            <div className="pt-3.5 border-t border-white/15 flex items-center justify-between text-xs font-bold text-amber-300 group-hover:text-amber-200">
+              <span className="inline-flex items-center gap-1.5">
+                <span>Open /autism-care</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-85" />
               </span>
+              <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1.5 transition-transform" />
+            </div>
+          </div>
+        </Link>
+
+        {/* CARD 2: /core-holistic */}
+        <Link
+          href="/core-holistic"
+          className="group rounded-3xl overflow-hidden border-2 border-emerald-400/40 hover:border-amber-400 bg-ridoh-navy shadow-xl hover:shadow-2xl transition-all duration-300 relative flex flex-col justify-between min-h-[430px]"
+        >
+          {/* Full-Card Background Image */}
+          <Image
+            src="/images/programmes/core-holistic-program.jpg"
+            alt="Core Holistic Autism Program"
+            fill
+            sizes="(max-width: 1024px) 100vw, 33vw"
+            className="object-cover object-top group-hover:scale-105 transition-transform duration-700"
+          />
+          {/* Dimmed Brand Gradient Overlay so writing is 100% legible */}
+          <div
+            className="absolute inset-0 pointer-events-none transition-all duration-300"
+            style={{
+              background:
+                "linear-gradient(to top, rgba(8, 22, 43, 0.96) 0%, rgba(16, 42, 73, 0.88) 52%, rgba(11, 30, 54, 0.45) 100%)",
+            }}
+          />
+
+          {/* Top Badges */}
+          <div className="relative z-10 p-6 flex items-center gap-2 flex-wrap">
+            <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[10px] uppercase tracking-wider shadow-sm">
+              Three-Phase Package
+            </span>
+            <span className="px-3 py-1 rounded-full bg-emerald-500/90 text-white font-bold text-[10px] backdrop-blur-xs shadow-sm">
+              Structured Support
+            </span>
+          </div>
+
+          {/* Bottom Content over Dimmed Image */}
+          <div className="relative z-10 p-6 pt-16 mt-auto">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-500/25 border border-emerald-400/40 backdrop-blur-xs flex items-center justify-center text-amber-300 flex-shrink-0 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-lg font-extrabold text-white leading-snug group-hover:text-amber-300 transition-colors">
+                  Core Holistic Program
+                </h4>
+                <p className="text-xs text-emerald-300 font-semibold">
+                  12-Section Parent &amp; Child Assessment Form
+                </p>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3 mb-2">
-              <div className="w-10 h-10 rounded-xl bg-blue-100/80 flex items-center justify-center text-blue-800 flex-shrink-0">
+            <p className="text-xs text-slate-200 leading-relaxed mb-5">
+              Dedicated programme page and 12-section parent/child assessment form for our structured three-phase autism support package, herbal formulation, and nutrition guidance.
+            </p>
+
+            <div className="pt-3.5 border-t border-white/15 flex items-center justify-between text-xs font-bold text-amber-300 group-hover:text-amber-200">
+              <span className="inline-flex items-center gap-1.5">
+                <span>Open /core-holistic</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-85" />
+              </span>
+              <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1.5 transition-transform" />
+            </div>
+          </div>
+        </Link>
+
+        {/* CARD 3: /enquiry */}
+        <Link
+          href="/enquiry"
+          className="group rounded-3xl overflow-hidden border-2 border-emerald-400/40 hover:border-amber-400 bg-ridoh-navy shadow-xl hover:shadow-2xl transition-all duration-300 relative flex flex-col justify-between min-h-[430px]"
+        >
+          {/* Full-Card Background Image */}
+          <Image
+            src="/images/programmes/book-consultation.jpg"
+            alt="Book a Consultation with the Doctor"
+            fill
+            sizes="(max-width: 1024px) 100vw, 33vw"
+            className="object-cover object-top group-hover:scale-105 transition-transform duration-700"
+          />
+          {/* Dimmed Brand Gradient Overlay so writing is 100% legible */}
+          <div
+            className="absolute inset-0 pointer-events-none transition-all duration-300"
+            style={{
+              background:
+                "linear-gradient(to top, rgba(8, 22, 43, 0.96) 0%, rgba(16, 42, 73, 0.88) 52%, rgba(11, 30, 54, 0.45) 100%)",
+            }}
+          />
+
+          {/* Top Badges */}
+          <div className="relative z-10 p-6 flex items-center gap-2 flex-wrap">
+            <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[10px] uppercase tracking-wider shadow-sm">
+              Doctor Consultation &amp; Enquiries
+            </span>
+          </div>
+
+          {/* Bottom Content over Dimmed Image */}
+          <div className="relative z-10 p-6 pt-16 mt-auto">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-500/25 border border-emerald-400/40 backdrop-blur-xs flex items-center justify-center text-emerald-300 flex-shrink-0 group-hover:bg-emerald-500 group-hover:text-white transition-colors">
                 <Stethoscope className="w-5 h-5" />
               </div>
               <div>
-                <h4 className="text-base font-bold text-ridoh-navy">
-                  Standard Enquiry &amp; Product Registration
+                <h4 className="text-lg font-extrabold text-white leading-snug group-hover:text-amber-300 transition-colors">
+                  Book a Consultation with the Doctor
                 </h4>
-                <p className="text-[11px] text-slate-500 font-medium">
-                  Neuro Recovery • Vital Kits • Consultations
+                <p className="text-xs text-emerald-300 font-semibold">
+                  Clinical Consultations • Neuro Recovery • Vital Kits
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed mb-4">
-              Submit a quick enquiry for the Neuro Recovery Package, Vital Kits remedies, or general clinical health consultations. Automatically recorded in Google Sheets.
+            <p className="text-xs text-slate-200 leading-relaxed mb-5">
+              Submit a request to book a consultation with a RIDOH doctor. Tell us briefly about your concerns and our team will follow up with you.
             </p>
-          </div>
 
-          <div className="pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs font-bold text-slate-700">
-            <span>{currentMode === "standard-enquiry" ? "Active Registration Form" : "Select Standard Enquiry"}</span>
-            <ArrowRight className="w-4 h-4" />
+            <div className="pt-3.5 border-t border-white/15 flex items-center justify-between text-xs font-bold text-amber-300 group-hover:text-amber-200">
+              <span className="inline-flex items-center gap-1.5">
+                <span>Book Consultation (/enquiry)</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-85" />
+              </span>
+              <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1.5 transition-transform" />
+            </div>
           </div>
-        </div>
+        </Link>
 
       </div>
     </div>

@@ -4,25 +4,25 @@ import { CheckCircle2, HeartHandshake, Shield, Sparkles } from "lucide-react";
 export default function WhyChooseUs() {
   const reasons = [
     {
-      icon: <Shield className="w-6 h-6 text-emerald-700" />,
+      icon: <Shield className="w-6 h-6" />,
       title: "Root-Cause Diagnostics",
       description:
         "We prioritize identifying the physiological, metabolic, and dietary factors behind health distress rather than relying on temporary symptom suppressants.",
     },
     {
-      icon: <Sparkles className="w-6 h-6 text-emerald-700" />,
+      icon: <Sparkles className="w-6 h-6" />,
       title: "100% Non-Invasive Therapies",
       description:
         "Every remedy, nutrition protocol, and detox procedure is designed to support the body naturally with gentle, side-effect-sparing natural compounds.",
     },
     {
-      icon: <HeartHandshake className="w-6 h-6 text-emerald-700" />,
+      icon: <HeartHandshake className="w-6 h-6" />,
       title: "Direct Practitioner Mentorship",
       description:
         "You are never left alone with a bottle of herbs. We supply ongoing follow-ups, dosage adjustments, and caring encouragement along every stage.",
     },
     {
-      icon: <CheckCircle2 className="w-6 h-6 text-emerald-700" />,
+      icon: <CheckCircle2 className="w-6 h-6" />,
       title: "Transparent & Responsible Care",
       description:
         "We maintain ethical healthcare standards: no miracle cure promises, no fabricated claims, and respectful collaboration with your conventional physicians.",
@@ -54,8 +54,21 @@ export default function WhyChooseUs() {
   ];
 
   return (
-    <section id="why-ridoh" className="py-20 bg-slate-50 border-t border-b border-slate-200/60">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <section id="why-ridoh" className="relative overflow-hidden py-20 bg-[#f5f8f6] border-t border-b border-emerald-100">
+      {/* Soft Dimmed Herbal Apothecary Background */}
+      <div
+        className="absolute inset-0 bg-cover bg-center pointer-events-none"
+        style={{ backgroundImage: "url('/images/sections/services-apothecary-bg.jpg')", opacity: 0.14 }}
+      />
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            "linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(243, 248, 245, 0.82) 50%, rgba(255, 255, 255, 0.90) 100%)",
+        }}
+      />
+
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Header */}
         <div className="max-w-3xl mx-auto text-center space-y-3 mb-16">
@@ -70,24 +83,49 @@ export default function WhyChooseUs() {
           </p>
         </div>
 
-        {/* 4 Reasons */}
+        {/* 4 Alternating White & Brand Reasons */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-16">
-          {reasons.map((r, idx) => (
-            <div
-              key={idx}
-              className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs hover:border-emerald-300 transition-all space-y-3"
-            >
-              <div className="w-12 h-12 rounded-xl bg-emerald-50 flex items-center justify-center">
-                {r.icon}
+          {reasons.map((r, idx) => {
+            const isBrand = idx % 2 === 1;
+            return (
+              <div
+                key={idx}
+                className={`group rounded-2xl p-6 transition-all duration-300 space-y-3 cursor-pointer hover:-translate-y-2 ${
+                  isBrand
+                    ? "bg-gradient-to-br from-[#163459] to-[#135332] text-white border-2 border-emerald-500/40 shadow-lg hover:shadow-2xl hover:border-amber-400"
+                    : "bg-white hover:bg-gradient-to-br hover:from-[#163459] hover:to-[#135332] text-slate-800 hover:text-white border-2 border-slate-200/90 shadow-sm hover:shadow-2xl hover:border-amber-400"
+                }`}
+              >
+                <div
+                  className={`w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-300 group-hover:scale-110 ${
+                    isBrand
+                      ? "bg-white/15 text-amber-300 group-hover:bg-amber-400 group-hover:text-slate-950"
+                      : "bg-emerald-50 text-emerald-700 group-hover:bg-amber-400 group-hover:text-slate-950"
+                  }`}
+                >
+                  {r.icon}
+                </div>
+                <h3
+                  className={`text-base font-bold transition-colors duration-300 ${
+                    isBrand
+                      ? "text-white group-hover:text-amber-300"
+                      : "text-ridoh-navy group-hover:text-white"
+                  }`}
+                >
+                  {r.title}
+                </h3>
+                <p
+                  className={`text-xs leading-relaxed transition-colors duration-300 ${
+                    isBrand
+                      ? "text-slate-100 group-hover:text-white"
+                      : "text-slate-600 group-hover:text-slate-100"
+                  }`}
+                >
+                  {r.description}
+                </p>
               </div>
-              <h3 className="text-base font-bold text-ridoh-navy">
-                {r.title}
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {r.description}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {/* Client Experiences / Testimonials */}
@@ -102,26 +140,61 @@ export default function WhyChooseUs() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {testimonials.map((t, idx) => (
-              <div
-                key={idx}
-                className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-xs flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-3">
-                  <div className="flex text-amber-500 text-sm">
-                    {"★".repeat(t.rating)}
+            {testimonials.map((t, idx) => {
+              const isBrand = idx === 1;
+              return (
+                <div
+                  key={idx}
+                  className={`group rounded-2xl p-6 border-2 flex flex-col justify-between space-y-4 transition-all duration-300 cursor-pointer hover:-translate-y-2 ${
+                    isBrand
+                      ? "bg-gradient-to-br from-[#163459] to-[#135332] text-white border-emerald-400/50 shadow-lg hover:shadow-2xl hover:border-amber-400"
+                      : "bg-white hover:bg-gradient-to-br hover:from-[#163459] hover:to-[#135332] text-slate-800 hover:text-white border-slate-200/90 hover:border-amber-400 shadow-sm hover:shadow-2xl"
+                  }`}
+                >
+                  <div className="space-y-3">
+                    <div className="flex text-amber-400 text-sm">
+                      {"★".repeat(t.rating)}
+                    </div>
+                    <p
+                      className={`text-xs italic leading-relaxed transition-colors duration-300 ${
+                        isBrand
+                          ? "text-slate-100 group-hover:text-white"
+                          : "text-slate-700 group-hover:text-slate-100"
+                      }`}
+                    >
+                      &ldquo;{t.quote}&rdquo;
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-700 italic leading-relaxed">
-                    &ldquo;{t.quote}&rdquo;
-                  </p>
-                </div>
 
-                <div className="pt-3 border-t border-slate-100">
-                  <div className="text-xs font-bold text-ridoh-navy">{t.name}</div>
-                  <div className="text-[11px] text-emerald-700 font-medium">{t.role}</div>
+                  <div
+                    className={`pt-3 border-t transition-colors duration-300 ${
+                      isBrand
+                        ? "border-white/15 group-hover:border-white/25"
+                        : "border-slate-100 group-hover:border-white/20"
+                    }`}
+                  >
+                    <div
+                      className={`text-xs font-bold transition-colors duration-300 ${
+                        isBrand
+                          ? "text-amber-300"
+                          : "text-ridoh-navy group-hover:text-amber-300"
+                      }`}
+                    >
+                      {t.name}
+                    </div>
+                    <div
+                      className={`text-[11px] font-medium transition-colors duration-300 ${
+                        isBrand
+                          ? "text-emerald-300"
+                          : "text-emerald-700 group-hover:text-emerald-300"
+                      }`}
+                    >
+                      {t.role}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

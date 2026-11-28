@@ -24,12 +24,24 @@ export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
       const darkText = "#2d3748";
       const grayText = "#718096";
 
+      const isCoreHolistic = data.selectedProgram === "Core Holistic Program";
+      const programTitle = isCoreHolistic
+        ? "CORE HOLISTIC PROGRAM"
+        : "PREMIUM PERSONALIZED AUTISM CARE PROGRAM";
+      const formSubtitle = isCoreHolistic
+        ? "PARENT & CHILD INTAKE / ASSESSMENT FORM"
+        : "PARENT & CHILD COMPREHENSIVE INTAKE FORM";
+      const packageLabel = isCoreHolistic ? "PACKAGE STRUCTURE: " : "PROGRAM DURATION: ";
+      const packageValue = isCoreHolistic
+        ? "THREE-PHASE PACKAGE STRUCTURED SUPPORT"
+        : "3 MONTHS";
+
       // Header
       doc.fontSize(16).fillColor(navy).font("Helvetica-Bold").text("RIDOH NATUROPATHIC HEALTHCARE LTD.", { align: "center" });
       doc.moveDown(0.2);
-      doc.fontSize(13).fillColor(green).text("PREMIUM PERSONALIZED AUTISM CARE PROGRAM", { align: "center" });
+      doc.fontSize(13).fillColor(green).text(programTitle, { align: "center" });
       doc.moveDown(0.2);
-      doc.fontSize(11).fillColor(navy).text("PARENT & CHILD COMPREHENSIVE INTAKE FORM", { align: "center" });
+      doc.fontSize(11).fillColor(navy).text(formSubtitle, { align: "center" });
       doc.moveDown(0.4);
 
       // Metadata line
@@ -39,14 +51,14 @@ export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
       );
       doc.moveDown(0.6);
 
-      // Fee & Duration Table Box
+      // Programme & Duration Table Box
       const tableTop = doc.y;
       doc.rect(40, tableTop, 515, 26).fillAndStroke("#f0f4f9", "#cbd5e1");
-      doc.fontSize(9.5).fillColor(navy).font("Helvetica-Bold")
-        .text("PROGRAM FEE: ", 45, tableTop + 8, { continued: true })
-        .fillColor(green).text("NGN 1,650,000", { continued: true })
-        .fillColor(navy).text("   |   PROGRAM DURATION: ", { continued: true })
-        .text("3 MONTHS");
+      doc.fontSize(9).fillColor(navy).font("Helvetica-Bold")
+        .text("PROGRAMME: ", 45, tableTop + 8, { continued: true })
+        .fillColor(green).text(programTitle, { continued: true })
+        .fillColor(navy).text(`   |   ${packageLabel}`, { continued: true })
+        .text(packageValue);
       doc.y = tableTop + 34;
 
       // Intro note
@@ -319,18 +331,60 @@ export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
         doc.moveDown(0.4);
       }
 
-      // SECTION 11
-      printSectionHeader("SECTION 11: PROGRAM INFORMATION & ACKNOWLEDGEMENT");
-      doc.fontSize(7.8).fillColor(darkText).font("Helvetica")
-        .text(
-          "• The Premium Personalized Autism Care Program is a three-month support program with a fee of NGN 1,650,000.\n" +
-          "• Program components include comprehensive intake assessment, individualized three-phase care plan, nutrition guidance, parent coaching, dedicated case coordinator, progress reports, and priority virtual support.\n" +
-          "• Therapy, laboratory tests, specialist consultations, fees, and shipping are quoted separately where applicable.\n" +
-          "• The care plan is prepared after appropriate assessment and may be adjusted according to the child's needs.\n" +
-          "• The program does not replace necessary medical care, developmental interventions, speech therapy, or specialist services.\n" +
-          "• No cure or specific clinical outcome is promised. Progress varies between children.\n" +
-          "• I confirm accurate and complete information has been provided regarding medications, supplements, allergies, and history."
+      // SECTION 11 / 12
+      if (isCoreHolistic) {
+        const coreHolisticComponentOptions = [
+          "Assessment & initial support",
+          "Personalized ongoing support",
+          "Review & maintenance",
+          "RIDOH three-phase herbal package",
+          "Nutrition guidance",
+          "Scheduled reviews",
+        ];
+
+        printSectionHeader("SECTION 11: CORE HOLISTIC PROGRAM INFORMATION");
+        doc.fontSize(8.2).fillColor(darkText).font("Helvetica")
+          .text(
+            "The RIDOH Core Holistic Program is a structured three-phase autism support package. The program components shown in the program information include:"
+          );
+        doc.moveDown(0.25);
+        printCheckboxes(
+          coreHolisticComponentOptions,
+          data.coreHolisticComponents && data.coreHolisticComponents.length > 0
+            ? data.coreHolisticComponents
+            : coreHolisticComponentOptions
         );
+        doc.fontSize(7.8).fillColor(darkText).font("Helvetica")
+          .text(
+            "Superfood, camel milk and shipping are arranged separately and are not included in the standard three-phase package. Please ask the RIDOH team to confirm the current written itemization and schedule before enrollment.\n" +
+            "The exact recommendations and suitability of any product or intervention must be reviewed against the child's age, medical history, allergies and current medications by an appropriately qualified healthcare professional."
+          );
+        doc.moveDown(0.4);
+
+        printSectionHeader("SECTION 12: PARENT / GUARDIAN ACKNOWLEDGEMENT");
+        doc.fontSize(7.8).fillColor(darkText).font("Helvetica")
+          .text(
+            "• I have provided information that is accurate and complete to the best of my knowledge.\n" +
+            "• I have disclosed the child's current medicines, supplements, allergies and relevant medical history.\n" +
+            "• I understand that an individual assessment is required before a care plan is finalized.\n" +
+            "• I understand that superfood, camel milk and shipping are arranged separately, unless confirmed otherwise in writing.\n" +
+            "• I understand that this program does not replace necessary medical care, developmental interventions, speech therapy, occupational therapy or specialist services.\n" +
+            "• I understand that no cure or specific clinical outcome is promised and that progress varies between children.\n" +
+            "• I will consult the child's treating clinician before changing or stopping prescribed treatment."
+          );
+      } else {
+        printSectionHeader("SECTION 11: PROGRAM INFORMATION & ACKNOWLEDGEMENT");
+        doc.fontSize(7.8).fillColor(darkText).font("Helvetica")
+          .text(
+            "• The Premium Personalized Autism Care Program is a structured three-month support program.\n" +
+            "• Program components include comprehensive intake assessment, individualized three-phase care plan, nutrition guidance, parent coaching, dedicated case coordinator, progress reports, and priority virtual support.\n" +
+            "• Therapy, laboratory tests, external specialist consultations, and shipping are arranged separately where applicable.\n" +
+            "• The care plan is prepared after appropriate assessment and may be adjusted according to the child's needs.\n" +
+            "• The program does not replace necessary medical care, developmental interventions, speech therapy, or specialist services.\n" +
+            "• No cure or specific clinical outcome is promised. Progress varies between children.\n" +
+            "• I confirm accurate and complete information has been provided regarding medications, supplements, allergies, and history."
+          );
+      }
       doc.moveDown(0.5);
 
       printField("Parent / Guardian full name", data.ackParentFullName || data.parentFullName);
@@ -354,7 +408,7 @@ export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
       doc.fontSize(8).fillColor(navy).font("Helvetica-Bold").text("RIDOH NATUROPATHIC HEALTHCARE LTD", { align: "center" });
       doc.fontSize(7.5).fillColor(grayText).font("Helvetica")
         .text("WhatsApp: +234 708 242 1144  |  Website: ridohhealthcare.com.ng", { align: "center" })
-        .text("Mainland: House 67, BH Street, Shagari Estate, Ipaja, Lagos  |  Island: 15 Akinyemi St, Awoyaya, Lagos", { align: "center" });
+        .text("67 B H St, Ipaja, Lagos State 102213, Nigeria", { align: "center" });
 
       doc.end();
     } catch (err) {

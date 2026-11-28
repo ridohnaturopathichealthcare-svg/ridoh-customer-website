@@ -191,6 +191,10 @@ export async function recordRegistrationToGoogleSheets(
     payload.preferredContact || "Phone Call",
     payload.referralSource || "Not specified",
     payload.consent ? "Yes" : "No",
+    payload.concernsSummary?.trim() || "",
+    payload.consultationFormat?.trim() || "",
+    payload.preferredClinic?.trim() || "",
+    payload.preferredTimeframe?.trim() || "",
   ];
 
   // Path A: Google Apps Script Webhook (if configured)

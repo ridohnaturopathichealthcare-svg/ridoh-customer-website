@@ -1,66 +1,40 @@
-# RIDOH Customer Website & Enquiry System
+# RIDOH Customer Website & Clinical CRM
 
-An independent, professional, responsive customer-facing website and registration intake system for **RIDOH Naturopathic Healthcare Ltd.**
+An independent, responsive customer-facing healthcare website, multi-pathway clinical intake system, and secure Staff Portal for **RIDOH Naturopathic Healthcare Ltd.** (`67 B H St, Ipaja, Lagos State 102213, Nigeria`).
 
-## Architecture & Stack
+For complete migration instructions (new GitHub account & new Netlify account), database setup, and environment variable documentation, see **[MIGRATION_AND_SETUP_GUIDE.md](./MIGRATION_AND_SETUP_GUIDE.md)**.
 
-- **Framework:** Next.js 14 (App Router)
-- **Language:** TypeScript
-- **Styling:** Tailwind CSS with custom RIDOH healthcare branding palette
-- **Icons:** Lucide React
-- **Integration:** Google Sheets API v4 (`googleapis` JWT) and fallback Webhook support
-- **Hosting Target:** Netlify / Vercel (Independent preview URL, keeping existing official website untouched)
+---
 
-## Key Features
+## Key Pathways & Routes
 
-1. **Official Brand Continuity:** Integrates the authentic RIDOH Naturopathy crest, official color palette (deep navy blue, medicinal forest green, warm crimson accent), typography, and verified contact details from `https://ridohhealthcare.com.ng/`.
-2. **Complete Content Coverage:**
-   - Hero with clear call-to-actions
-   - About RIDOH (10-year natural medicine history)
-   - Core Services (Holistic Consultations, Custom Herbal Remedies, Personalized Nutrition, Natural Stress Reduction & Detox)
-   - Structured Care Programmes (Neuro Recovery Package 3-phase overview, Premium Treatment Plan)
-   - Vital Kits Formulation Showcase (Vital Tonic, Vital Liquid, Vital Capsule, T.form)
-   - Why Choose RIDOH & Verified Testimonials
-   - Interactive FAQ Accordion
-   - Complete 11-field Customer Registration & Enquiry Form
-   - Direct Contact Section (Lagos clinic address, telephone lines, WhatsApp quick link)
-   - Legal Medical Disclaimer & Privacy Protection Footer
-3. **Secure Server-Side Form Handling:**
-   - Server-side input validation
-   - Unique reference ID generation (`RID-REG-YYYYMMDD-XXXX`)
-   - Server-side timestamping
-   - Deduplication protection window (preventing accidental double-submissions)
-   - Anti-spam honeypot trap
-   - Service account keys protected on server (never exposed to client browser)
-   - Honest error handling (distinguishes network errors, validation failures, and missing Google credentials without fake success indicators)
+| Route | Purpose |
+| :--- | :--- |
+| `/` | Main RIDOH Naturopathic Healthcare website, services, programmes, Vital Kits, interactive 3-Phase Protocol & Therapeutic Diet Guide, and programme directory |
+| `/autism-care` | Dedicated **Premium Personalized Autism Care Program** (3 Months) page & 11-section digital clinical intake form (no prices, no upfront payment) |
+| `/core-holistic` | Dedicated **Core Holistic Program** (Three-Phase Package) page & 12-section parent & child assessment form (no prices) |
+| `/enquiry` | Dedicated **Book a Consultation with the Doctor** & general product/programme enquiry page |
+| `/staff` | Protected **Clinical Staff Portal** for viewing submissions and generating lightweight clinical PDFs on demand |
 
-## Google Spreadsheet Structure
+---
 
-When configured, submissions append a new row to the designated sheet tab (default: `Enquiries`):
-
-| Column Index | Field Name | Description |
-|---|---|---|
-| A | Registration Reference | e.g. `RID-REG-20261105-4819` |
-| B | Submitted At | ISO 8601 UTC timestamp |
-| C | Lagos Local Time | Formatted date/time (WAT) |
-| D | Full Name | Customer's full name |
-| E | Phone | Primary telephone number |
-| F | WhatsApp | WhatsApp number (if provided) |
-| G | Email | Customer email (if provided) |
-| H | Location | City, state or region |
-| I | Customer Type | New Customer or Existing Customer |
-| J | Interest | Selected programme or service |
-| K | Enquiry Type | Nature of customer inquiry |
-| L | Preferred Contact | WhatsApp, Phone Call, or Email |
-| M | Referral Source | Social media, referral, search, etc. |
-| N | Consent | Privacy consent acknowledgement |
-
-## Local Development & Build
+## Quick Start (Any Computer)
 
 ```bash
-# Run development server
+# 1. Install dependencies (Node.js >= 20.0.0)
+npm install
+
+# 2. Create local environment file from template
+cp .env.example .env.local
+# (Set STAFF_INTAKE_TOKEN in .env.local for local /staff login)
+
+# 3. Start local development server
 npm run dev
 
-# Run production build
+# 4. Run automated verification suites
+node tests/verify-autism-intake.js
+node tests/verify-enquiry.js
+
+# 5. Build for production
 npm run build
 ```

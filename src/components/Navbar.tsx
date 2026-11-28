@@ -26,7 +26,7 @@ export default function Navbar() {
         <div className="max-w-7xl mx-auto flex justify-between items-center">
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Natural Health &amp; Holistic Wellness Clinic • Lagos, Nigeria</span>
+            <span>Natural Health &amp; Holistic Wellness Clinic • 67 B H St, Ipaja, Lagos State 102213, Nigeria</span>
           </div>
           <div className="flex items-center gap-6">
             <a

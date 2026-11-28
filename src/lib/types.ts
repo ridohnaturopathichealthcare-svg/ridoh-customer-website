@@ -9,6 +9,10 @@ export interface CustomerRegistrationPayload {
   enquiryType: string;
   preferredContact: "Phone Call" | "WhatsApp" | "Email";
   referralSource?: string;
+  concernsSummary?: string;
+  consultationFormat?: string;
+  preferredClinic?: string;
+  preferredTimeframe?: string;
   consent: boolean;
   honeypot?: string; // anti-bot trap
 }

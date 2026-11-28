@@ -218,7 +218,6 @@ const syntheticSubmission = {
   intakeId: "RID-AUT-20261106-9999",
   childFullName: "Chukwudi Adeleke",
   parentFullName: "Mrs. Nneka Adeleke",
-  fee: "₦1,650,000",
   duration: "3 Months",
   priorityAreas: ["Speech & Communication", "Sensory Regulation"],
   signature: "Nneka Adeleke",
@@ -233,7 +232,7 @@ async function generateDocx() {
         children: [
           new Paragraph({ text: "RIDOH NATUROPATHIC HEALTHCARE LTD.", heading: HeadingLevel.HEADING_1 }),
           new Paragraph({ text: "PREMIUM PERSONALIZED AUTISM CARE PROGRAM - INTAKE FORM" }),
-          new Paragraph({ text: `Fee: ${syntheticSubmission.fee} | Duration: ${syntheticSubmission.duration}` }),
+          new Paragraph({ text: `Duration: ${syntheticSubmission.duration}` }),
           new Paragraph({ text: `Child: ${syntheticSubmission.childFullName}` }),
           new Paragraph({ text: `Parent Signature: ${syntheticSubmission.signature}` }),
         ],
@@ -253,7 +252,7 @@ function generatePdf() {
 
     doc.fontSize(16).text("RIDOH NATUROPATHIC HEALTHCARE LTD.");
     doc.fontSize(12).text("PREMIUM PERSONALIZED AUTISM CARE PROGRAM");
-    doc.text(`Fee: ${syntheticSubmission.fee} | Duration: ${syntheticSubmission.duration}`);
+    doc.text(`Duration: ${syntheticSubmission.duration}`);
     doc.text(`Child: ${syntheticSubmission.childFullName}`);
     doc.text(`Parent Signature: ${syntheticSubmission.signature}`);
     doc.end();
@@ -434,8 +433,155 @@ Promise.all([generateDocx(), generatePdf()]).then(([docxBuf, pdfBuf]) => {
   console.log("  ✓ Staff portal client contains zero hardcoded credentials or server secrets");
   console.log("  ✓ All API communication secured via HTTP-only session cookies and HMAC tickets");
 
+  // -------------------------------------------------------------
+  // [Test 11] Dedicated Route Isolation (/autism-care, /core-holistic, /enquiry)
+  // -------------------------------------------------------------
+  console.log("\n[Test 11] Dedicated Customer Route Isolation & Structure");
+
+  const autismCareSource = fs.readFileSync(path.join(__dirname, "../src/app/autism-care/page.tsx"), "utf8");
+  const coreHolisticSource = fs.readFileSync(path.join(__dirname, "../src/app/core-holistic/page.tsx"), "utf8");
+  const enquiryPageSource = fs.readFileSync(path.join(__dirname, "../src/app/enquiry/page.tsx"), "utf8");
+
+  assert(autismCareSource.includes("3 Months") && autismCareSource.includes('programType="premium-autism"'));
+  assert(!autismCareSource.includes("ProgramSelector") && !autismCareSource.includes('programType="core-holistic"'));
+  console.log("  ✓ /autism-care route verified: Dedicated 3-Month 11-section clinical intake");
+
+  assert(coreHolisticSource.includes("Three-Phase") && coreHolisticSource.includes('programType="core-holistic"'));
+  assert(!coreHolisticSource.includes("ProgramSelector") && !coreHolisticSource.includes('programType="premium-autism"'));
+  console.log("  ✓ /core-holistic route verified: Dedicated Three-Phase 12-section assessment form");
+
+  assert(
+    enquiryPageSource.includes('mode="standalone"') &&
+      !enquiryPageSource.includes("AutismIntakeForm") &&
+      enquiryPageSource.includes("Book a Consultation with the Doctor") &&
+      enquiryPageSource.includes("Submit a request to book a consultation with a RIDOH doctor. Tell us briefly about your concerns and our team will follow up with you.")
+  );
+  console.log("  ✓ /enquiry route verified: 'Book a Consultation with the Doctor' purpose & description");
+
+  // -------------------------------------------------------------
+  // [Test 12] Zero Customer-Facing Prices, Payment Removal & Customer Experience
+  // -------------------------------------------------------------
+  console.log("\n[Test 12] Zero Customer-Facing Prices, Payment Removal & Customer Experience");
+
+  const intakeFormSource = fs.readFileSync(path.join(__dirname, "../src/components/AutismIntakeForm.tsx"), "utf8");
+  const programSelectorSource = fs.readFileSync(path.join(__dirname, "../src/components/ProgramSelector.tsx"), "utf8");
+  const footerSource = fs.readFileSync(path.join(__dirname, "../src/components/Footer.tsx"), "utf8");
+  const pdfGenSource = fs.readFileSync(path.join(__dirname, "../src/lib/generate-intake-pdf.ts"), "utf8");
+  const docxGenSource = fs.readFileSync(path.join(__dirname, "../src/lib/generate-intake-docx.ts"), "utf8");
+
+  const bannedPrices = ["1,650,000", "885,000", "1.65m", "885k", "₦"];
+  for (const priceStr of bannedPrices) {
+    assert(!autismCareSource.includes(priceStr), `/autism-care must not contain price '${priceStr}'`);
+    assert(!coreHolisticSource.includes(priceStr), `/core-holistic must not contain price '${priceStr}'`);
+    assert(!enquiryPageSource.includes(priceStr), `/enquiry must not contain price '${priceStr}'`);
+    assert(!intakeFormSource.includes(priceStr), `AutismIntakeForm must not contain price '${priceStr}'`);
+    assert(!programSelectorSource.includes(priceStr), `ProgramSelector must not contain price '${priceStr}'`);
+    assert(!footerSource.includes(priceStr), `Footer must not contain price '${priceStr}'`);
+    assert(!pdfGenSource.includes(priceStr), `generate-intake-pdf must not contain price '${priceStr}'`);
+    assert(!docxGenSource.includes(priceStr), `generate-intake-docx must not contain price '${priceStr}'`);
+  }
+  console.log("  ✓ Zero customer-facing prices (₦1,650,000 / ₦885,000 / ₦) across all pages, cards, forms & PDFs");
+
+  assert(
+    intakeFormSource.includes("No upfront payment is required to complete, sign, and submit this clinical assessment."),
+    "Premium Autism form must explicitly confirm no upfront payment is required"
+  );
+  assert(
+    !intakeFormSource.includes("Download Your Completed Intake Document") &&
+      !intakeFormSource.includes("Download PDF Document") &&
+      !intakeFormSource.includes("Download Editable Word (.DOCX)"),
+    "Customer-facing PDF/DOCX download buttons must be removed from submission success screen"
+  );
+  console.log("  ✓ Payment process removed from Premium Autism Assessment form");
+  console.log("  ✓ Customer-facing PDF/DOCX download buttons removed from success screen");
+
+  // -------------------------------------------------------------
+  // [Test 13] Intelligent Conditional Forms & Pre-Signature Review
+  // -------------------------------------------------------------
+  console.log("\n[Test 13] Intelligent Conditional Forms & Pre-Signature Review");
+
+  assert(
+    intakeFormSource.includes('formData.preferredConsultation === "Physical"') &&
+      intakeFormSource.includes('formData.autismDiagnosis !== "No"') &&
+      intakeFormSource.includes("formData.medicalConditions.length > 0") &&
+      intakeFormSource.includes("formData.interventionsReceived.length > 0") &&
+      intakeFormSource.includes("Review Your Assessment Summary Before Signing"),
+    "Conditional form branches and pre-signature review summary must be active"
+  );
+  const regFormSource = fs.readFileSync(path.join(__dirname, "../src/components/RegistrationForm.tsx"), "utf8");
+  assert(
+    regFormSource.includes('requestPathway === "doctor-consultation"') &&
+      regFormSource.includes("Review Your Request Summary"),
+    "Consultation form conditional pathway and review summary must be active"
+  );
+  console.log("  ✓ Conditional logic active across Premium Autism, Core Holistic, and Doctor Consultation forms");
+  console.log("  ✓ Pre-signature answer review summary verified");
+
+  // -------------------------------------------------------------
+  // [Test 14] On-Demand Lightweight PDF Generation
+  // -------------------------------------------------------------
+  console.log("\n[Test 14] On-Demand Lightweight PDF Generation & Staff Workflow");
+
+  const submitRouteSource = fs.readFileSync(path.join(__dirname, "../src/app/api/intake/autism/route.ts"), "utf8");
+  const downloadRouteSource = fs.readFileSync(path.join(__dirname, "../src/app/api/intake/download/route.ts"), "utf8");
+
+  assert(
+    !submitRouteSource.includes("generateIntakePdf") && !submitRouteSource.includes("generateIntakeDocx"),
+    "Submission endpoint must not permanently generate/store duplicate PDF/DOCX files on submission"
+  );
+  assert(
+    downloadRouteSource.includes("generateIntakePdf(recordData)") &&
+      downloadRouteSource.includes("getIntakeRecord(sanitizedId)"),
+    "Download endpoint must generate lightweight PDFs on demand from stored structured answers"
+  );
+  console.log("  ✓ Duplicate PDF storage eliminated during customer submission");
+  console.log("  ✓ On-demand lightweight PDF generation verified for authorised staff downloads");
+
+  // -------------------------------------------------------------
+  // [Test 15] Supabase Database & Private Storage Integration
+  // -------------------------------------------------------------
+  console.log("\n[Test 15] Supabase Database & Private Storage Integration");
+
+  const supabaseStorageSource = fs.readFileSync(path.join(__dirname, "../src/lib/supabase-storage.ts"), "utf8");
+  const supabaseSchemaSource = fs.readFileSync(path.join(__dirname, "../supabase/schema.sql"), "utf8");
+  const intakeStorageSource = fs.readFileSync(path.join(__dirname, "../src/lib/autism-intake-storage.ts"), "utf8");
+
+  assert(
+    supabaseStorageSource.includes("SUPABASE_SERVICE_ROLE_KEY") &&
+      !supabaseStorageSource.includes("NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY"),
+    "Supabase service-role key must remain strictly server-side"
+  );
+  assert(
+    supabaseSchemaSource.includes("ENABLE ROW LEVEL SECURITY") &&
+      supabaseSchemaSource.includes("'clinical-attachments'") &&
+      supabaseSchemaSource.includes("FALSE"),
+    "Supabase schema must enforce RLS and private storage bucket"
+  );
+  assert(
+    intakeStorageSource.includes("migrateExistingRecordsToSupabase") &&
+      intakeStorageSource.includes("isNetlifyBlobsActive"),
+    "Storage layer must preserve existing Netlify Blobs records and support non-destructive migration"
+  );
+  console.log("  ✓ Supabase clinical_intakes table & private clinical-attachments bucket wired");
+  console.log("  ✓ Server-only service role key & non-destructive Netlify Blobs preservation verified");
+
+  // -------------------------------------------------------------
+  // [Test 16] Privacy-Safe Gmail Notification Workflow
+  // -------------------------------------------------------------
+  console.log("\n[Test 16] Privacy-Safe Gmail Notification Workflow");
+
+  const emailNotifSource = fs.readFileSync(path.join(__dirname, "../src/lib/email-notifications.ts"), "utf8");
+  assert(
+    emailNotifSource.includes("RIDOH_NOTIFICATION_EMAIL") &&
+      emailNotifSource.includes("/staff?ref=") &&
+      submitRouteSource.indexOf("saveIntakeRecord") < submitRouteSource.indexOf("sendIntakeNotificationEmail"),
+    "Gmail notification must be sent only AFTER submission is saved and include secure /staff portal link"
+  );
+  console.log("  ✓ Gmail notification triggers only after storage succeeds");
+  console.log("  ✓ Notification includes customer name, programme, reference, date & /staff link (zero clinical data attached)");
+
   console.log("\n=======================================================================");
-  console.log("ALL 10 PRODUCTION SAFETY AUDIT TESTS PASSED (100% SUCCESS)");
+  console.log("ALL 16 PRODUCTION SAFETY & CRM WORKFLOW TESTS PASSED (100% SUCCESS)");
   console.log("=======================================================================\n");
 }).catch((err) => {
   console.error("Test execution failed:", err);

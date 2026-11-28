@@ -4,28 +4,39 @@ import { ArrowRight, ShieldCheck, HeartPulse, Sparkles, MapPin } from "lucide-re
 
 export default function Hero() {
   return (
-    <section id="hero" className="relative overflow-hidden pt-12 pb-20 md:pt-20 md:pb-28 bg-gradient-to-b from-emerald-50/50 via-white to-[#fbfcf9]">
-      {/* Decorative background blurs */}
-      <div className="absolute top-10 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-r from-emerald-200/20 via-sky-200/20 to-teal-200/20 rounded-full blur-3xl pointer-events-none -z-10" />
+    <section id="hero" className="relative overflow-hidden pt-14 pb-22 md:pt-22 md:pb-28 bg-ridoh-navy-dark">
+      {/* Realistic Naturopathic Clinic & Apothecary Background */}
+      <div
+        className="absolute inset-0 bg-cover bg-center pointer-events-none"
+        style={{ backgroundImage: "url('/images/sections/hero-naturopathy-bg.jpg')" }}
+      />
+      {/* Guaranteed Dimmed RIDOH Brand Overlay */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            "linear-gradient(135deg, rgba(8, 22, 42, 0.93) 0%, rgba(22, 52, 89, 0.88) 55%, rgba(13, 62, 41, 0.90) 100%)",
+        }}
+      />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
           
           {/* Left Text Column */}
           <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
             {/* Pill Tag */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/80 border border-emerald-200 text-emerald-900 text-xs font-semibold uppercase tracking-wider">
-              <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-semibold uppercase tracking-wider backdrop-blur-xs">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
               <span>Evidence-Informed Naturopathy &amp; Holistic Medicine</span>
             </div>
 
             {/* Main Headline */}
-            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-ridoh-navy tracking-tight leading-[1.15]">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold text-white tracking-tight leading-[1.15]">
               Empowering Your Health Journey Through{" "}
-              <span className="text-emerald-700 relative">
+              <span className="text-amber-300 relative">
                 Nature’s Wisdom
                 <svg
-                  className="absolute left-0 -bottom-1.5 w-full h-3 text-red-500/80 -z-10"
+                  className="absolute left-0 -bottom-1.5 w-full h-3 text-emerald-400/90"
                   viewBox="0 0 100 20"
                   preserveAspectRatio="none"
                 >
@@ -35,7 +46,7 @@ export default function Hero() {
             </h1>
 
             {/* Subheading */}
-            <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
+            <p className="text-base sm:text-lg text-slate-200 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-normal">
               RIDOH Naturopathic Healthcare provides personalized clinical consultations,
               custom herbal wellness remedies, nutrition therapy, and restorative health plans.
               We partner with you to support your body’s innate healing capacity.
@@ -45,48 +56,48 @@ export default function Hero() {
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
               <a
                 href="#register"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full text-base font-semibold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-md hover:shadow-lg transition-all hover:-translate-y-0.5"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-full text-base font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 shadow-lg hover:shadow-xl transition-all hover:-translate-y-0.5"
               >
                 <span>Register Your Interest / Enquire</span>
-                <ArrowRight className="w-4 h-4 text-emerald-300" />
+                <ArrowRight className="w-4 h-4 text-slate-950" />
               </a>
               <a
                 href="#services"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full text-base font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 shadow-xs transition-all hover:-translate-y-0.5"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full text-base font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/25 backdrop-blur-xs shadow-xs transition-all hover:-translate-y-0.5"
               >
                 <span>Explore Services</span>
               </a>
             </div>
 
             {/* Quick Proof Badges */}
-            <div className="pt-6 border-t border-slate-200/80 grid grid-cols-2 sm:grid-cols-3 gap-4 text-left max-w-lg mx-auto lg:mx-0">
+            <div className="pt-6 border-t border-white/15 grid grid-cols-2 sm:grid-cols-3 gap-4 text-left max-w-lg mx-auto lg:mx-0">
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-emerald-100/60 text-emerald-800">
+                <div className="p-2 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-sm font-bold text-slate-900">10+ Years</div>
-                  <div className="text-xs text-slate-500">Natural Practice</div>
+                  <div className="text-sm font-bold text-white">10+ Years</div>
+                  <div className="text-xs text-slate-300">Natural Practice</div>
                 </div>
               </div>
 
               <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-sky-100/60 text-sky-800">
+                <div className="p-2 rounded-lg bg-sky-500/20 border border-sky-400/30 text-sky-300">
                   <HeartPulse className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-sm font-bold text-slate-900">Personalized</div>
-                  <div className="text-xs text-slate-500">Care Protocols</div>
+                  <div className="text-sm font-bold text-white">Personalized</div>
+                  <div className="text-xs text-slate-300">Care Protocols</div>
                 </div>
               </div>
 
               <div className="col-span-2 sm:col-span-1 flex items-center gap-2.5">
-                <div className="p-2 rounded-lg bg-amber-100/60 text-amber-800">
+                <div className="p-2 rounded-lg bg-amber-500/20 border border-amber-400/30 text-amber-300">
                   <MapPin className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-sm font-bold text-slate-900">Ipaja, Lagos</div>
-                  <div className="text-xs text-slate-500">Physical &amp; Remote</div>
+                  <div className="text-sm font-bold text-white">67 B H St, Ipaja</div>
+                  <div className="text-xs text-slate-300">Lagos State 102213, Nigeria</div>
                 </div>
               </div>
             </div>
