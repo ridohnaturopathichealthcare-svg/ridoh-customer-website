@@ -47,12 +47,35 @@ export function getSupabaseDiagnosticStatus(): {
   };
 }
 
-function getAuthHeaders(serviceRoleKey: string, extraHeaders: Record<string, string> = {}) {
-  return {
-    apikey: serviceRoleKey,
-    Authorization: `Bearer ${serviceRoleKey}`,
+/**
+ * Builds official Supabase request headers supporting both:
+ * 1. New opaque secret keys (`sb_secret_...`): Sent ONLY in the `apikey` header.
+ *    Per official Supabase docs, `sb_secret_` keys are not JWTs and must NOT be sent
+ *    in `Authorization: Bearer` (the Supabase API gateway mints the upstream service_role
+ *    JWT automatically when `apikey: sb_secret_...` is provided without `Authorization`).
+ * 2. Legacy JWT service_role keys (`eyJ...`): Sent in both `apikey` and `Authorization: Bearer`.
+ */
+export function buildSupabaseAuthHeaders(
+  serviceRoleKey: string,
+  extraHeaders: Record<string, string> = {}
+): Record<string, string> {
+  const cleanKey = serviceRoleKey.trim();
+  const isLegacyJwt = cleanKey.startsWith("eyJ") && cleanKey.split(".").length === 3;
+
+  const headers: Record<string, string> = {
+    apikey: cleanKey,
     ...extraHeaders,
   };
+
+  if (isLegacyJwt) {
+    headers.Authorization = `Bearer ${cleanKey}`;
+  }
+
+  return headers;
+}
+
+function getAuthHeaders(serviceRoleKey: string, extraHeaders: Record<string, string> = {}) {
+  return buildSupabaseAuthHeaders(serviceRoleKey, extraHeaders);
 }
 
 /**
@@ -326,4 +349,104 @@ export async function saveAuditLogToSupabase(
       created_at: entry.timestamp,
     }),
   }).catch(() => {});
+}
+
+export interface PersistentEmailDeliveryRow {
+  log_id: string;
+  intake_id: string | null;
+  action: string;
+  actor: string;
+  status: string;
+  client_hash: string;
+  created_at: string;
+}
+
+/**
+ * Retrieves persistent email delivery tracking state from Supabase (`public.clinical_audit_logs`).
+ */
+export async function getEmailDeliveryRecordFromSupabase(
+  deliveryLogId: string
+): Promise<PersistentEmailDeliveryRow | null> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) return null;
+
+  const url = `${cfg.url}/rest/v1/${SUPABASE_AUDIT_TABLE}?log_id=eq.${encodeURIComponent(
+    deliveryLogId
+  )}&select=log_id,intake_id,action,actor,status,client_hash,created_at&limit=1`;
+
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: getAuthHeaders(cfg.serviceRoleKey, {
+        Accept: "application/json",
+      }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const rows = (await res.json()) as PersistentEmailDeliveryRow[];
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    return rows[0];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persists email delivery state (PENDING, SENT, FAILED, retry attempts, messageId) to Supabase.
+ */
+export async function upsertEmailDeliveryRecordInSupabase(row: {
+  logId: string;
+  reference: string;
+  action: string;
+  status: "PENDING" | "SENT" | "FAILED";
+  meta: string;
+  timestamp: string;
+}): Promise<boolean> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) return false;
+
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/${SUPABASE_AUDIT_TABLE}?on_conflict=log_id`, {
+      method: "POST",
+      headers: getAuthHeaders(cfg.serviceRoleKey, {
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      }),
+      body: JSON.stringify({
+        log_id: row.logId,
+        intake_id: row.reference,
+        action: row.action,
+        actor: "SYSTEM",
+        status: row.status,
+        client_hash: row.meta.slice(0, 120),
+        created_at: row.timestamp,
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deletes an email delivery tracking row (used strictly for synthetic test cleanup).
+ */
+export async function deleteEmailDeliveryRecordFromSupabase(
+  deliveryLogId: string
+): Promise<boolean> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) return false;
+
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/${SUPABASE_AUDIT_TABLE}?log_id=eq.${encodeURIComponent(deliveryLogId)}`,
+      {
+        method: "DELETE",
+        headers: getAuthHeaders(cfg.serviceRoleKey),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
 }

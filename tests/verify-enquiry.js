@@ -21,11 +21,10 @@ function validatePayload(payload) {
     errors.phone = "Please enter a valid phone number (at least 8 digits).";
   }
 
-  if (payload.email && payload.email.trim().length > 0) {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(payload.email.trim())) {
-      errors.email = "Please provide a valid email address or leave blank.";
-    }
+  const rawEmail = (payload.email || "").trim();
+  const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+  if (!rawEmail || /[\r\n,;<>]/.test(rawEmail) || !emailRegex.test(rawEmail)) {
+    errors.email = "Please provide a valid email address for confirmation.";
   }
 
   if (!payload.location || payload.location.trim().length < 2) {
@@ -70,11 +69,12 @@ const res1 = validatePayload(validData);
 assert.strictEqual(res1.valid, true, "Valid payload should pass validation");
 console.log("✔ Test 1 Passed: Valid customer enquiry payload accepted.");
 
-// Test 2: Missing name & short phone
+// Test 2: Missing name, short phone & missing email
 const invalidData = {
   ...validData,
   fullName: "A",
   phone: "123",
+  email: "",
   location: "",
   consent: false,
 };
@@ -82,9 +82,10 @@ const res2 = validatePayload(invalidData);
 assert.strictEqual(res2.valid, false, "Invalid payload should fail");
 assert.ok(res2.errors.fullName, "Full name error expected");
 assert.ok(res2.errors.phone, "Phone error expected");
+assert.ok(res2.errors.email, "Mandatory email error expected");
 assert.ok(res2.errors.location, "Location error expected");
 assert.ok(res2.errors.consent, "Consent error expected");
-console.log("✔ Test 2 Passed: Mandatory validation fields & consent properly enforced.");
+console.log("✔ Test 2 Passed: Mandatory validation fields (including valid email) & consent properly enforced.");
 
 // Test 3: Reference Generation Format
 const ref1 = generateRegistrationReference();

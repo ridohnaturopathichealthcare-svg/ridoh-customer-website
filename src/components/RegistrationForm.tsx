@@ -109,11 +109,10 @@ export default function RegistrationForm({
       errors.phone = "Please enter a valid phone number (at least 8 digits).";
     }
 
-    if (formData.email && formData.email.trim().length > 0) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(formData.email.trim())) {
-        errors.email = "Please enter a valid email address or leave it blank.";
-      }
+    const cleanEmail = (formData.email || "").trim();
+    const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+    if (!cleanEmail || /[\r\n,;<>]/.test(cleanEmail) || !emailRegex.test(cleanEmail)) {
+      errors.email = "Please enter a valid email address so we can send your confirmation.";
     }
 
     if (!formData.location.trim() || formData.location.trim().length < 2) {
@@ -570,8 +569,7 @@ export default function RegistrationForm({
                   htmlFor="email"
                   className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5"
                 >
-                  Email Address{" "}
-                  <span className="text-slate-400 text-[10px] font-normal">(Optional)</span>
+                  Email Address <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -580,6 +578,7 @@ export default function RegistrationForm({
                   <input
                     type="email"
                     id="email"
+                    required
                     value={formData.email}
                     onChange={(e) => {
                       setFormData({ ...formData, email: e.target.value });

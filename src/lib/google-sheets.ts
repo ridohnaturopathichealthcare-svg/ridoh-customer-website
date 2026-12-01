@@ -70,11 +70,10 @@ export function validatePayload(payload: CustomerRegistrationPayload): { valid: 
     errors.phone = "Please enter a valid phone number (at least 8 digits).";
   }
 
-  if (payload.email && payload.email.trim().length > 0) {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(payload.email.trim())) {
-      errors.email = "Please provide a valid email address or leave blank.";
-    }
+  const rawEmail = (payload.email || "").trim();
+  const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+  if (!rawEmail || /[\r\n,;<>]/.test(rawEmail) || !emailRegex.test(rawEmail)) {
+    errors.email = "Please provide a valid email address for confirmation.";
   }
 
   if (!payload.location || payload.location.trim().length < 2) {
@@ -176,6 +175,12 @@ export async function recordRegistrationToGoogleSheets(
     `SheetTab: "${sheetName}"`
   );
 
+  // Strictly exclude free-text clinical concerns (concernsSummary) and any medical fields from Google Sheets
+  const clinicalNotesIndicator =
+    payload.concernsSummary && payload.concernsSummary.trim().length > 0
+      ? "[Omitted — Clinical Privacy Policy]"
+      : "None";
+
   const rowValues = [
     reference,
     submittedAt,
@@ -191,11 +196,32 @@ export async function recordRegistrationToGoogleSheets(
     payload.preferredContact || "Phone Call",
     payload.referralSource || "Not specified",
     payload.consent ? "Yes" : "No",
-    payload.concernsSummary?.trim() || "",
+    clinicalNotesIndicator,
     payload.consultationFormat?.trim() || "",
     payload.preferredClinic?.trim() || "",
     payload.preferredTimeframe?.trim() || "",
   ];
+
+  const sanitizedWebhookPayload = {
+    reference,
+    submittedAt,
+    formattedDate,
+    fullName: payload.fullName.trim(),
+    phone: payload.phone.trim(),
+    whatsapp: payload.whatsapp?.trim() || "",
+    email: payload.email?.trim() || "",
+    location: payload.location.trim(),
+    customerType: payload.customerType || "New Customer",
+    interest: payload.interest,
+    enquiryType: payload.enquiryType,
+    preferredContact: payload.preferredContact || "Phone Call",
+    referralSource: payload.referralSource || "Not specified",
+    consent: Boolean(payload.consent),
+    clinicalNotesStatus: clinicalNotesIndicator,
+    consultationFormat: payload.consultationFormat?.trim() || "",
+    preferredClinic: payload.preferredClinic?.trim() || "",
+    preferredTimeframe: payload.preferredTimeframe?.trim() || "",
+  };
 
   // Path A: Google Apps Script Webhook (if configured)
   if (webhookUrl) {
@@ -203,12 +229,7 @@ export async function recordRegistrationToGoogleSheets(
       const response = await fetch(webhookUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reference,
-          submittedAt,
-          formattedDate,
-          ...payload,
-        }),
+        body: JSON.stringify(sanitizedWebhookPayload),
       });
 
       if (!response.ok) {
@@ -245,7 +266,7 @@ export async function recordRegistrationToGoogleSheets(
 
       await sheets.spreadsheets.values.append({
         spreadsheetId,
-        range: `${sheetName}!A:N`,
+        range: `${sheetName}!A:R`,
         valueInputOption: "USER_ENTERED",
         requestBody: {
           values: [rowValues],

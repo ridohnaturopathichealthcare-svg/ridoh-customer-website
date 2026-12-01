@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { recordRegistrationToGoogleSheets } from "@/lib/google-sheets";
 import { CustomerRegistrationPayload } from "@/lib/types";
-import { sendIntakeNotificationEmail } from "@/lib/email-notifications";
+import {
+  sendIntakeNotificationEmail,
+  sendCustomerAcknowledgementEmail,
+} from "@/lib/email-notifications";
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,17 +22,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result, { status: 500 });
     }
 
-    // Send privacy-safe Gmail notification ONLY after submission is successfully saved
+    // Send two-way privacy-safe Gmail notifications ONLY after submission is successfully saved:
+    // (a) Internal zero-PII alert to ridohnaturopathichealthcare@gmail.com (reference, date & /staff link only)
+    // (b) Automatic customer acknowledgement email (if customer provided a valid email)
     const siteOrigin = new URL(req.url).origin;
-    await sendIntakeNotificationEmail({
-      customerName: body.fullName,
-      programme: body.interest || "Doctor Consultation Request",
-      reference: result.reference || "RID-REG",
-      submissionDate: result.submittedAt
-        ? new Date(result.submittedAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })
-        : new Date().toLocaleString("en-GB", { timeZone: "Africa/Lagos" }),
-      siteOrigin,
-    }).catch(() => {});
+    const formattedDate = result.submittedAt
+      ? new Date(result.submittedAt).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })
+      : new Date().toLocaleString("en-GB", { timeZone: "Africa/Lagos" });
+
+    await Promise.all([
+      sendIntakeNotificationEmail({
+        reference: result.reference || "RID-REG",
+        submissionDate: formattedDate,
+        notificationType: "GENERAL_ENQUIRY",
+        siteOrigin,
+      }),
+      sendCustomerAcknowledgementEmail({
+        customerEmail: body.email,
+        reference: result.reference || "RID-REG",
+        submissionDate: formattedDate,
+      }),
+    ]).catch(() => {});
 
     return NextResponse.json(result, { status: 200 });
   } catch (error: any) {

@@ -9,7 +9,10 @@ import {
   DEFAULT_PARENT_TOKEN_EXPIRY_DAYS,
 } from "@/lib/autism-intake-storage";
 import { validateUploadedFile, MAX_BATCH_SIZE } from "@/lib/upload-security";
-import { sendIntakeNotificationEmail } from "@/lib/email-notifications";
+import {
+  sendIntakeNotificationEmail,
+  sendCustomerAcknowledgementEmail,
+} from "@/lib/email-notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -128,6 +131,12 @@ export async function POST(req: NextRequest) {
         "Please provide a complete WhatsApp number with country/area code (at least 10 digits).";
     }
 
+    const rawEmail = (data.emailAddress || "").trim();
+    const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+    if (!rawEmail || /[\r\n,;<>]/.test(rawEmail) || !emailRegex.test(rawEmail)) {
+      errors.emailAddress = "Please provide a valid email address for submission confirmation.";
+    }
+
     if (
       !data.childFullName ||
       data.childFullName.trim().length < 2 ||
@@ -167,6 +176,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Attach system metadata
+    data.emailAddress = rawEmail;
     data.intakeId = intakeId;
     data.submittedAt = new Date().toISOString();
     data.submissionDateFormatted = new Date().toLocaleString("en-GB", {
@@ -174,7 +184,7 @@ export async function POST(req: NextRequest) {
     });
     data.attachmentsList = uploadedAttachments;
 
-    // 1. Save structured metadata record in persistent storage (Supabase / Netlify Blobs)
+    // 1. Save structured metadata record in authoritative persistent storage (Supabase)
     // Lightweight PDFs are generated on demand when authorised staff clicks Download PDF.
     await saveIntakeRecord(intakeId, data, downloadToken, DEFAULT_PARENT_TOKEN_EXPIRY_DAYS);
 
@@ -187,15 +197,23 @@ export async function POST(req: NextRequest) {
       clientIp,
     });
 
-    // 3. Send privacy-safe Gmail notification AFTER submission is securely saved
+    // 3. Send two-way privacy-safe Gmail notifications AFTER submission is securely saved:
+    //    (a) Internal zero-PII alert to ridohnaturopathichealthcare@gmail.com directing staff to Protected Staff Portal
+    //    (b) Automatic customer acknowledgement email with full clinic address & contact numbers
     const siteOrigin = new URL(req.url).origin;
-    await sendIntakeNotificationEmail({
-      customerName: data.parentFullName,
-      programme: data.selectedProgram || "Premium Personalized Autism Care Program",
-      reference: intakeId,
-      submissionDate: data.submissionDateFormatted,
-      siteOrigin,
-    }).catch((err) => {
+    await Promise.all([
+      sendIntakeNotificationEmail({
+        reference: intakeId,
+        submissionDate: data.submissionDateFormatted,
+        notificationType: "CLINICAL",
+        siteOrigin,
+      }),
+      sendCustomerAcknowledgementEmail({
+        customerEmail: data.emailAddress,
+        reference: intakeId,
+        submissionDate: data.submissionDateFormatted,
+      }),
+    ]).catch((err) => {
       console.error("[Email Notification] Non-blocking notification error:", err?.message || err);
     });
 

@@ -264,37 +264,29 @@ export async function saveIntakeRecord(
     data,
   };
 
-  let persistedToCloud = false;
-
-  // 1. Primary Target: Supabase Database (public.clinical_intakes)
+  // 1. Authoritative Primary Target: Supabase Database (public.clinical_intakes)
+  // When Supabase is configured, it is the single authoritative store for new clinical records.
+  // No silent write fallback or redundant Netlify Blobs dual-write occurs.
   if (isSupabaseConfigured()) {
     try {
       await saveRecordToSupabase(metadata);
-      persistedToCloud = true;
+      return;
     } catch (err: any) {
-      console.error("[Storage] Supabase write failed:", err?.message || err);
-      if (!isNetlifyBlobsActive()) {
-        throw new Error(`Persistent storage write failed: ${err?.message || "Supabase error"}`);
-      }
+      console.error("[Storage] Authoritative Supabase write failed:", err?.message || err);
+      throw new Error(`Authoritative Supabase storage write failed: ${err?.message || "Supabase error"}`);
     }
   }
 
-  // 2. Secondary / Preservation Target: Netlify Blobs
+  // 2. Secondary Target (Only when Supabase is not configured): Netlify Blobs
   if (isNetlifyBlobsActive()) {
     try {
       const store = getBlobsStore();
       await store.setJSON(`intakes/${cleanId}/data.json`, metadata);
-      persistedToCloud = true;
+      return;
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs write failed:", err?.message || err);
-      if (!persistedToCloud) {
-        throw new Error(`Persistent storage write failed: ${err?.message || "Netlify Blobs error"}`);
-      }
+      throw new Error(`Persistent storage write failed: ${err?.message || "Netlify Blobs error"}`);
     }
-  }
-
-  if (persistedToCloud) {
-    return;
   }
 
   // Production check: Never silently write to ephemeral local filesystem in production!
@@ -363,22 +355,19 @@ export async function saveIntakeFile(
 ): Promise<void> {
   const cleanId = sanitizeIntakeId(intakeId);
   const safeName = path.basename(fileName);
-  let persistedToCloud = false;
-
-  // 1. Primary Target: Supabase Private Storage Bucket
+  // 1. Authoritative Primary Target: Supabase Private Storage Bucket
+  // When Supabase is configured, new attachments are stored exclusively in Supabase Private Storage.
   if (isSupabaseConfigured()) {
     try {
       await saveAttachmentToSupabase(cleanId, safeName, buffer, mimeType);
-      persistedToCloud = true;
+      return;
     } catch (err: any) {
-      console.error("[Storage] Supabase Storage write failed:", err?.message || err);
-      if (!isNetlifyBlobsActive()) {
-        throw new Error(`Persistent file storage failed: ${err?.message || "Supabase Storage error"}`);
-      }
+      console.error("[Storage] Authoritative Supabase Storage write failed:", err?.message || err);
+      throw new Error(`Authoritative Supabase file storage failed: ${err?.message || "Supabase Storage error"}`);
     }
   }
 
-  // 2. Secondary / Preservation Target: Netlify Blobs
+  // 2. Secondary Target (Only when Supabase is not configured): Netlify Blobs
   if (isNetlifyBlobsActive()) {
     try {
       const store = getBlobsStore();
@@ -389,17 +378,11 @@ export async function saveIntakeFile(
       await store.set(`intakes/${cleanId}/${safeName}`, arrayBuffer, {
         metadata: { mimeType, size: String(buffer.length) },
       });
-      persistedToCloud = true;
+      return;
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs file write failed:", err?.message || err);
-      if (!persistedToCloud) {
-        throw new Error(`Persistent file storage failed: ${err?.message || "Netlify Blobs error"}`);
-      }
+      throw new Error(`Persistent file storage failed: ${err?.message || "Netlify Blobs error"}`);
     }
-  }
-
-  if (persistedToCloud) {
-    return;
   }
 
   // Production check
@@ -724,12 +707,10 @@ export async function revokeDownloadToken(
 
   if (isSupabaseConfigured()) {
     await saveRecordToSupabase(record);
-  }
-
-  if (isNetlifyBlobsActive()) {
+  } else if (isNetlifyBlobsActive()) {
     const store = getBlobsStore();
     await store.setJSON(`intakes/${cleanId}/data.json`, record);
-  } else if (!isSupabaseConfigured()) {
+  } else {
     const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
     if (fs.existsSync(path.dirname(metaPath))) {
       fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
@@ -765,12 +746,10 @@ export async function rotateDownloadToken(
 
   if (isSupabaseConfigured()) {
     await saveRecordToSupabase(record);
-  }
-
-  if (isNetlifyBlobsActive()) {
+  } else if (isNetlifyBlobsActive()) {
     const store = getBlobsStore();
     await store.setJSON(`intakes/${cleanId}/data.json`, record);
-  } else if (!isSupabaseConfigured()) {
+  } else {
     const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
     if (fs.existsSync(path.dirname(metaPath))) {
       fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
@@ -860,6 +839,7 @@ export async function logAuditAccess(event: {
 
   if (isSupabaseConfigured()) {
     await saveAuditLogToSupabase(logId, entry);
+    return;
   }
 
   if (isNetlifyBlobsActive()) {
@@ -881,4 +861,78 @@ export async function logAuditAccess(event: {
   } catch {
     // Non-blocking audit logging
   }
+}
+
+// ==========================================
+// BRUTE-FORCE RATE LIMITING FOR STAFF AUTH
+// ==========================================
+
+interface RateLimitBucket {
+  failures: number;
+  firstFailureAt: number;
+  lockedUntil: number;
+}
+
+const staffAuthRateLimits = new Map<string, RateLimitBucket>();
+const MAX_STAFF_AUTH_FAILURES = 5;
+const STAFF_AUTH_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const STAFF_AUTH_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes lockout
+
+function getClientKey(clientIp?: string): string {
+  const raw = (clientIp || "default_client").split(",")[0].trim();
+  return crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
+}
+
+export function checkStaffAuthRateLimit(clientIp?: string): {
+  allowed: boolean;
+  retryAfterSeconds?: number;
+} {
+  const key = getClientKey(clientIp);
+  const now = Date.now();
+  const bucket = staffAuthRateLimits.get(key);
+  if (!bucket) return { allowed: true };
+
+  if (bucket.lockedUntil > now) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.ceil((bucket.lockedUntil - now) / 1000),
+    };
+  }
+
+  if (now - bucket.firstFailureAt > STAFF_AUTH_WINDOW_MS) {
+    staffAuthRateLimits.delete(key);
+    return { allowed: true };
+  }
+
+  return { allowed: true };
+}
+
+export function recordStaffAuthFailure(clientIp?: string): {
+  locked: boolean;
+  remainingAttempts: number;
+} {
+  const key = getClientKey(clientIp);
+  const now = Date.now();
+  let bucket = staffAuthRateLimits.get(key);
+
+  if (!bucket || now - bucket.firstFailureAt > STAFF_AUTH_WINDOW_MS) {
+    bucket = { failures: 1, firstFailureAt: now, lockedUntil: 0 };
+  } else {
+    bucket.failures += 1;
+  }
+
+  if (bucket.failures >= MAX_STAFF_AUTH_FAILURES) {
+    bucket.lockedUntil = now + STAFF_AUTH_LOCKOUT_MS;
+  }
+
+  staffAuthRateLimits.set(key, bucket);
+  return {
+    locked: bucket.lockedUntil > now,
+    remainingAttempts: Math.max(0, MAX_STAFF_AUTH_FAILURES - bucket.failures),
+  };
+}
+
+export function resetStaffAuthRateLimit(clientIp?: string): void {
+  const key = getClientKey(clientIp);
+  staffAuthRateLimits.delete(key);
 }

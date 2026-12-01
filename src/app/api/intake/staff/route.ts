@@ -14,6 +14,9 @@ import {
   migrateExistingRecordsToSupabase,
   isNetlifyBlobsActive,
   logAuditAccess,
+  checkStaffAuthRateLimit,
+  recordStaffAuthFailure,
+  resetStaffAuthRateLimit,
 } from "@/lib/autism-intake-storage";
 import { getSupabaseDiagnosticStatus } from "@/lib/supabase-storage";
 import { getEmailNotificationDiagnosticStatus } from "@/lib/email-notifications";
@@ -207,6 +210,31 @@ export async function POST(req: NextRequest) {
 
     // 1. Staff Login Action (Does not require pre-existing session)
     if (action === "login") {
+      const rateCheck = checkStaffAuthRateLimit(clientIp);
+      if (!rateCheck.allowed) {
+        await logAuditAccess({
+          action: "STAFF_LOGIN_RATE_LIMITED",
+          actor: "UNAUTHENTICATED",
+          status: "DENIED",
+          clientIp,
+        });
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Too many failed login attempts. Please wait ${Math.ceil(
+              (rateCheck.retryAfterSeconds || 900) / 60
+            )} minutes before trying again.`,
+            code: "RATE_LIMITED",
+          },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(rateCheck.retryAfterSeconds || 900),
+            },
+          }
+        );
+      }
+
       if (!staffSecret) {
         return NextResponse.json(
           {
@@ -219,17 +247,25 @@ export async function POST(req: NextRequest) {
       }
 
       if (!token || typeof token !== "string" || !secureTimingSafeCompare(token.trim(), staffSecret)) {
+        const failureState = recordStaffAuthFailure(clientIp);
         await logAuditAccess({
-          action: "STAFF_LOGIN_FAILED",
+          action: failureState.locked ? "STAFF_LOGIN_LOCKOUT" : "STAFF_LOGIN_FAILED",
           actor: "UNAUTHENTICATED",
           status: "DENIED",
           clientIp,
         });
         return NextResponse.json(
-          { success: false, message: "Invalid staff access credentials." },
-          { status: 401 }
+          {
+            success: false,
+            message: failureState.locked
+              ? "Maximum login attempts exceeded. Access temporarily locked for 15 minutes."
+              : "Invalid staff access credentials.",
+          },
+          { status: failureState.locked ? 429 : 401 }
         );
       }
+
+      resetStaffAuthRateLimit(clientIp);
 
       await logAuditAccess({
         action: "STAFF_LOGIN_SUCCESS",

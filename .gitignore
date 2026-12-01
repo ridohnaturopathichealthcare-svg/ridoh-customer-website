@@ -28,6 +28,12 @@ yarn-error.log*
 .env.development
 .env.test
 .env.production
+netlify-production.env
+
+# Google / Cloud Credential JSONs
+*client_secret*.json
+*service-account*.json
+ridoh-healthcare-crm-*.json
 
 # Vercel
 .vercel

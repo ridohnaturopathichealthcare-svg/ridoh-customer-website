@@ -311,6 +311,15 @@ export default function AutismIntakeForm({
     return null;
   };
 
+  const validateEmailInput = (email?: string): string | null => {
+    if (!email || !email.trim()) return "Email address is required for confirmation receipts.";
+    const clean = email.trim();
+    if (/[\r\n,;<>]/.test(clean) || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(clean)) {
+      return "Please enter a valid email address (e.g. parent@example.com).";
+    }
+    return null;
+  };
+
   const validateCurrentStep = (): boolean => {
     const errors: Record<string, string> = {};
 
@@ -320,6 +329,9 @@ export default function AutismIntakeForm({
 
       const phoneErr = validatePhoneInput(formData.whatsappNumber);
       if (phoneErr) errors.whatsappNumber = phoneErr;
+
+      const emailErr = validateEmailInput(formData.emailAddress);
+      if (emailErr) errors.emailAddress = emailErr;
 
       if (!formData.relationshipToChild.trim()) errors.relationshipToChild = "Relationship to child is required.";
     }
@@ -702,15 +714,21 @@ export default function AutismIntakeForm({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                    5. Email Address
+                    5. Email Address <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="email"
+                    required
                     value={formData.emailAddress || ""}
                     onChange={(e) => saveDraft({ ...formData, emailAddress: e.target.value })}
                     placeholder="parent@example.com"
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500"
+                    className={`w-full px-4 py-2.5 rounded-xl border text-sm focus:ring-2 focus:ring-emerald-500 ${
+                      fieldErrors.emailAddress ? "border-red-400" : "border-slate-300"
+                    }`}
                   />
+                  {fieldErrors.emailAddress && (
+                    <p className="text-xs text-red-600 mt-1">{fieldErrors.emailAddress}</p>
+                  )}
                 </div>
 
                 <div>

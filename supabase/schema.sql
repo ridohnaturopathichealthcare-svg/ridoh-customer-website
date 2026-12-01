@@ -1,41 +1,67 @@
 -- =============================================================================
--- RIDOH CRM — SUPABASE CLINICAL INTAKE DATABASE & PRIVATE STORAGE SCHEMA
+-- RIDOH CRM — NON-DESTRUCTIVE SUPABASE CLINICAL DATABASE & PRIVATE STORAGE SETUP
+-- Target Project: ridoh-digital-healthcare-dev
 -- =============================================================================
 -- Instructions:
--- Run this SQL script in your Supabase project's SQL Editor.
--- All tables enforce Row Level Security (RLS) with ZERO public/anonymous access.
--- Only the server-side SUPABASE_SERVICE_ROLE_KEY can read or write records.
+-- 1. Open your Supabase project (ridoh-digital-healthcare-dev) -> SQL Editor.
+-- 2. Paste this entire script and click "Run".
+-- 3. This script is 100% NON-DESTRUCTIVE: it preserves all existing rows and
+--    buckets, adds any missing columns/indexes, enforces Row Level Security (RLS),
+--    and revokes anonymous/public access so only the server-side
+--    SUPABASE_SERVICE_ROLE_KEY can read or write clinical records.
 -- =============================================================================
 
--- 1. Structured Clinical Intakes Table
+BEGIN;
+
+-- 1. Create Structured Clinical Intakes Table (if not already present)
 CREATE TABLE IF NOT EXISTS public.clinical_intakes (
   intake_id TEXT PRIMARY KEY,
-  programme TEXT NOT NULL,
-  parent_name TEXT NOT NULL,
-  child_name TEXT NOT NULL,
+  programme TEXT NOT NULL DEFAULT 'Premium Personalized Autism Care Program',
+  parent_name TEXT NOT NULL DEFAULT 'N/A',
+  child_name TEXT NOT NULL DEFAULT 'N/A',
   child_age TEXT,
-  whatsapp TEXT NOT NULL,
+  whatsapp TEXT NOT NULL DEFAULT 'N/A',
   preferred_consultation TEXT,
-  token TEXT NOT NULL,
+  token TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  expires_at TIMESTAMPTZ NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
   revoked BOOLEAN NOT NULL DEFAULT FALSE,
   revoked_at TIMESTAMPTZ,
   revocation_reason TEXT,
   attachments_count INTEGER NOT NULL DEFAULT 0,
-  payload JSONB NOT NULL
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
+-- Non-destructively ensure all required columns exist if the table was created in an earlier iteration
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS programme TEXT NOT NULL DEFAULT 'Premium Personalized Autism Care Program';
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS parent_name TEXT NOT NULL DEFAULT 'N/A';
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS child_name TEXT NOT NULL DEFAULT 'N/A';
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS child_age TEXT;
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS whatsapp TEXT NOT NULL DEFAULT 'N/A';
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS preferred_consultation TEXT;
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS token TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days');
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS revoked BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS revocation_reason TEXT;
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS attachments_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE public.clinical_intakes ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+-- Performance Indexes
 CREATE INDEX IF NOT EXISTS idx_clinical_intakes_created_at
   ON public.clinical_intakes (created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_clinical_intakes_programme
   ON public.clinical_intakes (programme);
 
--- Enable Row Level Security (RLS) - Deny all public/anon client access
+-- Enable & Force Row Level Security (RLS) - Zero public/anon policies
 ALTER TABLE public.clinical_intakes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinical_intakes FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.clinical_intakes FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.clinical_intakes TO service_role;
 
--- 2. Clinical Access Audit Logs Table (NDPA Compliance)
+-- 2. Create Clinical Access Audit Logs Table (NDPA Compliance)
 CREATE TABLE IF NOT EXISTS public.clinical_audit_logs (
   log_id TEXT PRIMARY KEY,
   intake_id TEXT,
@@ -46,7 +72,23 @@ CREATE TABLE IF NOT EXISTS public.clinical_audit_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.clinical_audit_logs ADD COLUMN IF NOT EXISTS intake_id TEXT;
+ALTER TABLE public.clinical_audit_logs ADD COLUMN IF NOT EXISTS action TEXT NOT NULL DEFAULT 'AUDIT_EVENT';
+ALTER TABLE public.clinical_audit_logs ADD COLUMN IF NOT EXISTS actor TEXT NOT NULL DEFAULT 'SYSTEM';
+ALTER TABLE public.clinical_audit_logs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'SUCCESS';
+ALTER TABLE public.clinical_audit_logs ADD COLUMN IF NOT EXISTS client_hash TEXT NOT NULL DEFAULT 'ip_unknown';
+ALTER TABLE public.clinical_audit_logs ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE INDEX IF NOT EXISTS idx_clinical_audit_logs_created_at
+  ON public.clinical_audit_logs (created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_clinical_audit_logs_intake_id
+  ON public.clinical_audit_logs (intake_id);
+
 ALTER TABLE public.clinical_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.clinical_audit_logs FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.clinical_audit_logs FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.clinical_audit_logs TO service_role;
 
 -- 3. Private Storage Bucket for Supporting Clinical Attachments
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -64,4 +106,9 @@ VALUES (
   ]
 )
 ON CONFLICT (id) DO UPDATE
-SET public = FALSE;
+SET
+  public = FALSE,
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+COMMIT;
