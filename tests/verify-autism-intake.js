@@ -577,8 +577,9 @@ Promise.all([generateDocx(), generatePdf()]).then(([docxBuf, pdfBuf]) => {
       emailNotifSource.includes("/staff?ref=") &&
       emailNotifSource.includes("getEmailDeliveryRecordFromSupabase") &&
       emailNotifSource.includes("upsertEmailDeliveryRecordInSupabase") &&
-      emailNotifSource.includes("67 B H St, Ipaja, Lagos State 102213, Nigeria") &&
-      emailNotifSource.includes("0708 242 1144") &&
+      emailNotifSource.includes("House 67, BH Street, Shagar Estate, Along Ayobo-Ipaja Road, Ipaja, Lagos State, Nigeria.") &&
+      emailNotifSource.includes("+234 708 242 1144") &&
+      emailNotifSource.includes("https://ridohhealthcare.com.ng") &&
       emailNotifSource.includes("GENERAL_ENQUIRY") &&
       emailNotifSource.includes("GMAIL_WEBHOOK_SECRET") &&
       emailNotifSource.includes("X-Ridoh-Webhook-Signature") &&

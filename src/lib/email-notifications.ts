@@ -37,6 +37,13 @@ export interface TwoWayEmailNotificationResult {
 const STRICT_SINGLE_EMAIL_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const OFFICIAL_RIDOH_GMAIL = "ridohnaturopathichealthcare@gmail.com";
 
+// Official contact block used in every customer acknowledgement email
+export const OFFICIAL_CLINIC_NAME = "RIDOH Naturopathic Healthcare Center";
+export const OFFICIAL_CLINIC_ADDRESS =
+  "House 67, BH Street, Shagar Estate, Along Ayobo-Ipaja Road, Ipaja, Lagos State, Nigeria.";
+export const OFFICIAL_CLINIC_PHONE = "+234 708 242 1144";
+export const OFFICIAL_CLINIC_WEBSITE = "https://ridohhealthcare.com.ng";
+
 export const MAX_EMAIL_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 400;
 const IN_FLIGHT_LOCK_WINDOW_MS = 45 * 1000;
@@ -336,8 +343,8 @@ export function buildPrivacySafeEmailContent(payload: IntakeNotificationPayload)
 /**
  * 2. CUSTOMER ACKNOWLEDGEMENT EMAIL CONTENT (Privacy-Safe)
  * Confirms receipt of the customer's submission with their Reference ID, Date,
- * full official RIDOH clinic address (`67 B H St, Ipaja, Lagos State 102213, Nigeria`),
- * and contact telephone numbers (`0708 242 1144 • 0814 225 1274`).
+ * and the full official RIDOH contact block (OFFICIAL_CLINIC_* constants below):
+ * clinic name, full street address, Call/WhatsApp number and official website.
  * Contains ZERO sensitive clinical answers, diagnoses, or medical history.
  */
 export function buildCustomerAcknowledgementContent(payload: {
@@ -369,10 +376,12 @@ export function buildCustomerAcknowledgementContent(payload: {
     "PRIVACY & CONFIDENTIALITY:",
     "To protect your privacy, your submitted answers and clinical information are not included in this email.",
     "",
-    "OFFICIAL CLINIC ADDRESS & CONTACT NUMBERS:",
-    "Address:   67 B H St, Ipaja, Lagos State 102213, Nigeria",
-    "Telephone: 0708 242 1144 • 0814 225 1274 (+234 708 242 1144)",
-    "Email:     ridohnaturopathichealthcare@gmail.com",
+    "OFFICIAL CONTACT DETAILS:",
+    OFFICIAL_CLINIC_NAME,
+    OFFICIAL_CLINIC_ADDRESS,
+    `Call/WhatsApp: ${OFFICIAL_CLINIC_PHONE}`,
+    `Website: ${OFFICIAL_CLINIC_WEBSITE}`,
+    `Email: ${OFFICIAL_RIDOH_GMAIL}`,
   ].join("\n");
 
   const htmlBody = `
@@ -397,10 +406,11 @@ export function buildCustomerAcknowledgementContent(payload: {
           <strong>What Happens Next:</strong> Our clinical care coordination team will review your submission and contact you shortly to guide you through the next steps.
         </p>
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-top: 16px; font-size: 12px; color: #334155; line-height: 1.7;">
-          <strong style="color: #163459;">RIDOH Naturopathic Healthcare Ltd.</strong><br/>
-          <strong>Official Clinic Address:</strong> 67 B H St, Ipaja, Lagos State 102213, Nigeria<br/>
-          <strong>Contact Numbers:</strong> 0708 242 1144 • 0814 225 1274 (+234 708 242 1144)<br/>
-          <strong>Email:</strong> ridohnaturopathichealthcare@gmail.com
+          <strong style="color: #163459;">${OFFICIAL_CLINIC_NAME}</strong><br/>
+          ${OFFICIAL_CLINIC_ADDRESS}<br/>
+          <strong>Call/WhatsApp:</strong> <a href="tel:+2347082421144" style="color: #163459;">${OFFICIAL_CLINIC_PHONE}</a><br/>
+          <strong>Website:</strong> <a href="${OFFICIAL_CLINIC_WEBSITE}" style="color: #163459;">${OFFICIAL_CLINIC_WEBSITE}</a><br/>
+          <strong>Email:</strong> ${OFFICIAL_RIDOH_GMAIL}
         </div>
         <p style="font-size: 11px; color: #64748b; border-top: 1px solid #f1f5f9; padding-top: 12px; margin-bottom: 0; margin-top: 16px;">
           <strong>Privacy Notice:</strong> For your confidentiality, sensitive clinical answers are never transmitted over email.

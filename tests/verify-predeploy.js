@@ -182,9 +182,16 @@ async function runConsolidatedVerification() {
     emailNotifSrc.includes("export function buildCustomerAcknowledgementContent") &&
       emailNotifSrc.includes("export async function sendCustomerAcknowledgementEmail") &&
       emailNotifSrc.includes("ridohnaturopathichealthcare@gmail.com") &&
-      emailNotifSrc.includes("67 B H St, Ipaja, Lagos State 102213, Nigeria") &&
-      emailNotifSrc.includes("0708 242 1144") &&
-      emailNotifSrc.includes("0814 225 1274") &&
+      emailNotifSrc.includes('"RIDOH Naturopathic Healthcare Center"') &&
+      emailNotifSrc.includes(
+        '"House 67, BH Street, Shagar Estate, Along Ayobo-Ipaja Road, Ipaja, Lagos State, Nigeria."'
+      ) &&
+      emailNotifSrc.includes('"+234 708 242 1144"') &&
+      emailNotifSrc.includes('"https://ridohhealthcare.com.ng"') &&
+      emailNotifSrc.includes("Call/WhatsApp: ${OFFICIAL_CLINIC_PHONE}") &&
+      emailNotifSrc.includes("Website: ${OFFICIAL_CLINIC_WEBSITE}") &&
+      emailNotifSrc.includes("${OFFICIAL_CLINIC_ADDRESS}<br/>") &&
+      !emailNotifSrc.includes("67 B H St, Ipaja, Lagos State 102213, Nigeria") &&
       autismRouteSrc.includes("sendCustomerAcknowledgementEmail") &&
       autismRouteSrc.includes('notificationType: "CLINICAL"') &&
       enquiryRouteSrc.includes("sendCustomerAcknowledgementEmail") &&
