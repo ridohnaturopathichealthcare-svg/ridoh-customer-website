@@ -228,14 +228,30 @@ async function runLiveE2E() {
 
   // 6. Verify /enquiry Route + All Page Routes Return HTTP 200 with Zero Prices
   console.log("\n[6/6] Verifying all website routes return HTTP 200 with zero prices...");
-  const routes = ["/", "/autism-care", "/core-holistic", "/enquiry", "/staff"];
+  const routes = [
+    "/",
+    "/autism-care",
+    "/core-holistic",
+    "/enquiry",
+    "/staff",
+    "/privacy-policy",
+    "/terms-of-service",
+    "/privacy",
+    "/terms",
+  ];
   for (const r of routes) {
     const res = await fetch(`${baseUrl}${r}`);
     const html = await res.text();
     assert.strictEqual(res.status, 200, `Route ${r} returned HTTP ${res.status}`);
     assert(!/1,650,000|885,000|₦/.test(html), `Route ${r} must contain zero prices`);
+    assert(
+      !html.includes("67 B H St"),
+      `Route ${r} must use standardized official street address (not old 67 B H St)`
+    );
   }
-  console.log("  ✓ All 5 routes (/, /autism-care, /core-holistic, /enquiry, /staff) returned HTTP 200 with 0 prices");
+  console.log(
+    `  ✓ All ${routes.length} routes returned HTTP 200 with standardized contact info & 0 prices`
+  );
 
   console.log("\n=======================================================================");
   console.log("ALL 6 LIVE END-TO-END STACK CHECKS PASSED (100% PRODUCTION READY)");

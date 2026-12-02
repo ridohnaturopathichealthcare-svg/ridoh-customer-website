@@ -94,8 +94,8 @@ export default function FaqSection() {
             Our team is available by phone or WhatsApp to assist you directly.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4 mt-4 text-xs font-semibold">
-            <a href="tel:07082421144" className="text-emerald-800 hover:underline">
-              Call: 0708 242 1144
+            <a href="tel:+2347082421144" className="text-emerald-800 hover:underline">
+              Call/WhatsApp: +234 708 242 1144
             </a>
             <span className="text-slate-300">•</span>
             <a href="https://wa.me/2347082421144" target="_blank" rel="noopener noreferrer" className="text-emerald-800 hover:underline">

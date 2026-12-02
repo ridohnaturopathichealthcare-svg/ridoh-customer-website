@@ -1,5 +1,12 @@
 import React from "react";
 import { Phone, MapPin, Clock, MessageCircle, ExternalLink } from "lucide-react";
+import {
+  OFFICIAL_CLINIC_NAME,
+  OFFICIAL_CLINIC_ADDRESS,
+  OFFICIAL_CLINIC_PHONE,
+  OFFICIAL_CLINIC_SECONDARY_PHONE,
+  OFFICIAL_CLINIC_TEL_URL,
+} from "@/lib/clinic-info";
 
 export default function ContactSection() {
   return (
@@ -43,10 +50,10 @@ export default function ContactSection() {
                 <MapPin className="w-6 h-6" />
               </div>
               <h3 className="text-lg font-extrabold text-ridoh-navy group-hover:text-amber-300 transition-colors duration-300">
-                Physical Clinic
+                {OFFICIAL_CLINIC_NAME}
               </h3>
               <p className="text-sm text-slate-600 group-hover:text-slate-100 leading-relaxed transition-colors duration-300">
-                67 B H St, Ipaja, Lagos State 102213, Nigeria
+                {OFFICIAL_CLINIC_ADDRESS}
               </p>
             </div>
             <div className="mt-6 pt-4 border-t border-slate-200/80 group-hover:border-white/20 text-xs text-emerald-800 group-hover:text-amber-300 font-bold transition-colors duration-300">
@@ -74,16 +81,16 @@ export default function ContactSection() {
               </p>
               <div className="space-y-2 pt-1">
                 <a
-                  href="tel:07082421144"
+                  href={OFFICIAL_CLINIC_TEL_URL}
                   className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-400 text-sm font-extrabold text-amber-300 hover:text-slate-950 border border-white/15 transition-all duration-200 w-full"
                 >
-                  <span>📞 0708 242 1144</span>
+                  <span>📞 {OFFICIAL_CLINIC_PHONE}</span>
                 </a>
                 <a
                   href="tel:08142251274"
                   className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-amber-400 text-sm font-extrabold text-amber-300 hover:text-slate-950 border border-white/15 transition-all duration-200 w-full"
                 >
-                  <span>📞 0814 225 1274</span>
+                  <span>📞 {OFFICIAL_CLINIC_SECONDARY_PHONE}</span>
                 </a>
               </div>
             </div>

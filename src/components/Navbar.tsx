@@ -4,6 +4,13 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Menu, X, Phone, CalendarCheck } from "lucide-react";
+import {
+  OFFICIAL_CLINIC_NAME,
+  OFFICIAL_CLINIC_ADDRESS,
+  OFFICIAL_CLINIC_PHONE,
+  OFFICIAL_CLINIC_SECONDARY_PHONE,
+  OFFICIAL_CLINIC_TEL_URL,
+} from "@/lib/clinic-info";
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -26,15 +33,15 @@ export default function Navbar() {
         <div className="max-w-7xl mx-auto flex justify-between items-center">
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span>Natural Health &amp; Holistic Wellness Clinic • 67 B H St, Ipaja, Lagos State 102213, Nigeria</span>
+            <span>{OFFICIAL_CLINIC_NAME} • {OFFICIAL_CLINIC_ADDRESS}</span>
           </div>
           <div className="flex items-center gap-6">
             <a
-              href="tel:07082421144"
+              href={OFFICIAL_CLINIC_TEL_URL}
               className="flex items-center gap-1.5 hover:text-emerald-300 transition-colors"
             >
               <Phone className="w-3.5 h-3.5" />
-              <span>0708 242 1144</span>
+              <span>{OFFICIAL_CLINIC_PHONE}</span>
             </a>
             <span className="text-slate-400">|</span>
             <a
@@ -42,7 +49,7 @@ export default function Navbar() {
               className="flex items-center gap-1.5 hover:text-emerald-300 transition-colors"
             >
               <Phone className="w-3.5 h-3.5" />
-              <span>0814 225 1274</span>
+              <span>{OFFICIAL_CLINIC_SECONDARY_PHONE}</span>
             </a>
           </div>
         </div>
@@ -139,11 +146,11 @@ export default function Navbar() {
               Register / Enquire Online
             </a>
             <div className="flex justify-around pt-2 text-xs text-slate-600">
-              <a href="tel:07082421144" className="flex items-center gap-1 font-semibold text-emerald-800">
-                <Phone className="w-3.5 h-3.5" /> 0708 242 1144
+              <a href={OFFICIAL_CLINIC_TEL_URL} className="flex items-center gap-1 font-semibold text-emerald-800">
+                <Phone className="w-3.5 h-3.5" /> {OFFICIAL_CLINIC_PHONE}
               </a>
               <a href="tel:08142251274" className="flex items-center gap-1 font-semibold text-emerald-800">
-                <Phone className="w-3.5 h-3.5" /> 0814 225 1274
+                <Phone className="w-3.5 h-3.5" /> {OFFICIAL_CLINIC_SECONDARY_PHONE}
               </a>
             </div>
           </div>

@@ -19,6 +19,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { AutismIntakeData, IntakeSubmissionResult } from "@/lib/autism-intake-types";
+import { OFFICIAL_CLINIC_ADDRESS } from "@/lib/clinic-info";
 
 const INITIAL_FORM_DATA: AutismIntakeData = {
   // Section 1
@@ -772,7 +773,7 @@ export default function AutismIntakeForm({
                             preferredConsultation: mode,
                             preferredClinicLocation:
                               mode === "Physical"
-                                ? "67 B H St, Ipaja, Lagos State 102213, Nigeria"
+                                ? OFFICIAL_CLINIC_ADDRESS
                                 : "",
                           })
                         }
@@ -803,7 +804,7 @@ export default function AutismIntakeForm({
                       readOnly
                       className="text-emerald-600 focus:ring-emerald-500"
                     />
-                    <span>67 B H St, Ipaja, Lagos State 102213, Nigeria</span>
+                    <span>{OFFICIAL_CLINIC_ADDRESS}</span>
                   </div>
                 </div>
               )}

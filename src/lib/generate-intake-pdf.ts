@@ -1,5 +1,11 @@
 import PDFDocument from "pdfkit";
 import { AutismIntakeData } from "./autism-intake-types";
+import {
+  OFFICIAL_CLINIC_NAME,
+  OFFICIAL_CLINIC_ADDRESS,
+  OFFICIAL_CLINIC_PHONE,
+  OFFICIAL_CLINIC_WEBSITE,
+} from "./clinic-info";
 
 export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -405,10 +411,10 @@ export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
       doc.y = warnTop + 46;
 
       // Clinic Address Footer
-      doc.fontSize(8).fillColor(navy).font("Helvetica-Bold").text("RIDOH NATUROPATHIC HEALTHCARE LTD", { align: "center" });
+      doc.fontSize(8).fillColor(navy).font("Helvetica-Bold").text(OFFICIAL_CLINIC_NAME.toUpperCase(), { align: "center" });
       doc.fontSize(7.5).fillColor(grayText).font("Helvetica")
-        .text("WhatsApp: +234 708 242 1144  |  Website: ridohhealthcare.com.ng", { align: "center" })
-        .text("67 B H St, Ipaja, Lagos State 102213, Nigeria", { align: "center" });
+        .text(`Call/WhatsApp: ${OFFICIAL_CLINIC_PHONE}  |  Website: ${OFFICIAL_CLINIC_WEBSITE}`, { align: "center" })
+        .text(OFFICIAL_CLINIC_ADDRESS, { align: "center" });
 
       doc.end();
     } catch (err) {

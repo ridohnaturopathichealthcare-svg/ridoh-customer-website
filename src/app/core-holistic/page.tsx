@@ -13,6 +13,7 @@ import {
 import DedicatedPageHeader from "@/components/DedicatedPageHeader";
 import AutismIntakeForm from "@/components/AutismIntakeForm";
 import ClinicalProtocolGuide from "@/components/ClinicalProtocolGuide";
+import { OFFICIAL_CLINIC_ADDRESS } from "@/lib/clinic-info";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
@@ -148,7 +149,7 @@ export default function CoreHolisticPage() {
                         Clinic Location &amp; Remote
                       </span>
                       <span className="text-xs font-extrabold text-white">
-                        67 B H St, Ipaja, Lagos State 102213, Nigeria
+                        {OFFICIAL_CLINIC_ADDRESS}
                       </span>
                     </div>
                   </div>
@@ -272,7 +273,7 @@ export default function CoreHolisticPage() {
               {/* Clinic Location Bar */}
               <div className="mt-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
                 <div>
-                  <strong className="text-ridoh-navy">Clinic Location:</strong> 67 B H St, Ipaja, Lagos State 102213, Nigeria
+                  <strong className="text-ridoh-navy">Clinic Location:</strong> {OFFICIAL_CLINIC_ADDRESS}
                 </div>
                 <div>
                   <strong className="text-ridoh-navy">Consultations:</strong> In-Person at our Ipaja Clinic or Online Virtual Consultation

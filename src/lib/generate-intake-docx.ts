@@ -12,6 +12,12 @@ import {
   ShadingType,
 } from "docx";
 import { AutismIntakeData } from "./autism-intake-types";
+import {
+  OFFICIAL_CLINIC_NAME,
+  OFFICIAL_CLINIC_ADDRESS,
+  OFFICIAL_CLINIC_PHONE,
+  OFFICIAL_CLINIC_WEBSITE,
+} from "./clinic-info";
 
 function field(label: string, value?: string): Paragraph {
   return new Paragraph({
@@ -647,7 +653,7 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
             alignment: AlignmentType.CENTER,
             children: [
               new TextRun({
-                text: "RIDOH NATUROPATHIC HEALTHCARE LTD",
+                text: OFFICIAL_CLINIC_NAME.toUpperCase(),
                 bold: true,
                 size: 20,
                 color: "163459",
@@ -659,7 +665,7 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
             alignment: AlignmentType.CENTER,
             children: [
               new TextRun({
-                text: "WhatsApp: +234 708 242 1144   |   Website: ridohhealthcare.com.ng",
+                text: `Call/WhatsApp: ${OFFICIAL_CLINIC_PHONE}   |   Website: ${OFFICIAL_CLINIC_WEBSITE}`,
                 size: 18,
                 color: "4a5568",
               }),
@@ -669,7 +675,7 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
             alignment: AlignmentType.CENTER,
             children: [
               new TextRun({
-                text: "67 B H St, Ipaja, Lagos State 102213, Nigeria",
+                text: OFFICIAL_CLINIC_ADDRESS,
                 size: 16,
                 color: "718096",
               }),

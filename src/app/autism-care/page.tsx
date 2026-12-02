@@ -13,6 +13,7 @@ import {
   MapPin,
   ArrowDown,
 } from "lucide-react";
+import { OFFICIAL_CLINIC_ADDRESS } from "@/lib/clinic-info";
 import DedicatedPageHeader from "@/components/DedicatedPageHeader";
 import AutismIntakeForm from "@/components/AutismIntakeForm";
 import ClinicalProtocolGuide from "@/components/ClinicalProtocolGuide";
@@ -148,7 +149,7 @@ export default function AutismCarePage() {
                         Clinic Location &amp; Online
                       </span>
                       <span className="text-xs font-extrabold text-white">
-                        67 B H St, Ipaja, Lagos State 102213, Nigeria
+                        {OFFICIAL_CLINIC_ADDRESS}
                       </span>
                     </div>
                   </div>

@@ -185,7 +185,7 @@ async function runSheetsSetupAndVerification() {
     "Yes",
     "[Omitted — Clinical Privacy Policy]",
     "Physical Consultation (Lagos Clinic)",
-    "67 B H St, Ipaja, Lagos State 102213, Nigeria",
+    "House 67, BH Street, Shagar Estate, Along Ayobo-Ipaja Road, Ipaja, Lagos State, Nigeria.",
     "Within this week",
   ];
 

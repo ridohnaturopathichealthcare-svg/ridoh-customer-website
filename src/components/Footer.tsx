@@ -1,7 +1,16 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Phone, MapPin, Heart, Lock } from "lucide-react";
+import { Phone, MapPin, Heart, Lock, Mail } from "lucide-react";
+import {
+  OFFICIAL_CLINIC_NAME,
+  OFFICIAL_CLINIC_LEGAL_NAME,
+  OFFICIAL_CLINIC_ADDRESS,
+  OFFICIAL_CLINIC_PHONE,
+  OFFICIAL_CLINIC_SECONDARY_PHONE,
+  OFFICIAL_CLINIC_EMAIL,
+  OFFICIAL_CLINIC_WEBSITE,
+} from "@/lib/clinic-info";
 
 export default function Footer() {
   return (
@@ -38,13 +47,20 @@ export default function Footer() {
             </p>
 
             <div className="text-xs text-slate-400 space-y-1.5 pt-2">
-              <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>67 B H St, Ipaja, Lagos State 102213, Nigeria</span>
+              <div className="font-semibold text-white">{OFFICIAL_CLINIC_NAME}</div>
+              <div className="flex items-start gap-2">
+                <MapPin className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
+                <span>{OFFICIAL_CLINIC_ADDRESS}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>0708 242 1144 • 0814 225 1274</span>
+                <span>Call/WhatsApp: {OFFICIAL_CLINIC_PHONE} • {OFFICIAL_CLINIC_SECONDARY_PHONE}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                <a href={`mailto:${OFFICIAL_CLINIC_EMAIL}`} className="hover:text-emerald-400 transition-colors">
+                  {OFFICIAL_CLINIC_EMAIL}
+                </a>
               </div>
             </div>
           </div>
@@ -108,14 +124,14 @@ export default function Footer() {
               </Link>
             </div>
             <div className="pt-3 text-[11px] text-slate-400">
-              Reference website:{" "}
+              Official website:{" "}
               <a
-                href="https://ridohhealthcare.com.ng/"
+                href={OFFICIAL_CLINIC_WEBSITE}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-emerald-400 underline hover:text-emerald-300"
               >
-                ridohhealthcare.com.ng
+                {OFFICIAL_CLINIC_WEBSITE}
               </a>
             </div>
           </div>
@@ -128,16 +144,24 @@ export default function Footer() {
             Important Healthcare Notice:
           </p>
           <p>
-            The content published on this website is provided solely for educational, informational, and wellness awareness purposes. It is not intended to be a substitute for professional clinical medical advice, formal medical diagnosis, or treatment by licensed medical physicians. RIDOH Naturopathic Healthcare Ltd. does not claim to cure autism, ADHD, speech delays, or other complex neurological/medical conditions. Always seek the advice of your qualified healthcare provider with any questions you may have regarding a medical condition.
+            The content published on this website is provided solely for educational, informational, and wellness awareness purposes. It is not intended to be a substitute for professional clinical medical advice, formal medical diagnosis, or treatment by licensed medical physicians. {OFFICIAL_CLINIC_LEGAL_NAME} does not claim to cure autism, ADHD, speech delays, or other complex neurological/medical conditions. Always seek the advice of your qualified healthcare provider with any questions you may have regarding a medical condition.
           </p>
         </div>
 
         {/* Bottom Bar */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-4">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 sm:gap-4">
             <p>
-              &copy; {new Date().getFullYear()} RIDOH Naturopathic Healthcare Ltd. All rights reserved.
+              &copy; {new Date().getFullYear()} {OFFICIAL_CLINIC_LEGAL_NAME} All rights reserved.
             </p>
+            <span className="text-slate-600">•</span>
+            <Link href="/privacy-policy" className="hover:text-emerald-400 transition-colors">
+              Privacy Policy
+            </Link>
+            <span className="text-slate-600">•</span>
+            <Link href="/terms-of-service" className="hover:text-emerald-400 transition-colors">
+              Terms of Service
+            </Link>
             <span className="text-slate-600">•</span>
             <Link
               href="/staff"

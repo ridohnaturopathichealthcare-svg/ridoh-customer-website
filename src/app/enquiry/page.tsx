@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import DedicatedPageHeader from "@/components/DedicatedPageHeader";
 import RegistrationForm from "@/components/RegistrationForm";
+import { OFFICIAL_CLINIC_ADDRESS } from "@/lib/clinic-info";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
@@ -35,7 +36,7 @@ export default function EnquiryPage() {
       title: "One-on-One Doctor Consultation",
       desc: "Schedule a private clinical consultation with a RIDOH naturopathic doctor to discuss your health concerns, history, and personalized wellness goals.",
       points: [
-        "Physical Consultations (67 B H St, Ipaja, Lagos State 102213, Nigeria)",
+        `Physical Consultations (${OFFICIAL_CLINIC_ADDRESS})`,
         "Online / Virtual Doctor Consultations",
         "Follow-up & Existing Patient Reviews",
       ],
@@ -226,7 +227,7 @@ export default function EnquiryPage() {
               </div>
               <div className="flex items-center gap-1.5 text-ridoh-navy font-semibold">
                 <MapPin className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                <span>67 B H St, Ipaja, Lagos State 102213, Nigeria</span>
+                <span>{OFFICIAL_CLINIC_ADDRESS}</span>
               </div>
             </div>
           </div>

@@ -96,8 +96,8 @@ export default function Hero() {
                   <MapPin className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-sm font-bold text-white">67 B H St, Ipaja</div>
-                  <div className="text-xs text-slate-300">Lagos State 102213, Nigeria</div>
+                  <div className="text-sm font-bold text-white">House 67, BH St, Shagar Estate</div>
+                  <div className="text-xs text-slate-300">Ayobo-Ipaja Rd, Ipaja, Lagos</div>
                 </div>
               </div>
             </div>

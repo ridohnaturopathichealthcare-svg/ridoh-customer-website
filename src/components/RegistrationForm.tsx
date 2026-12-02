@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { OFFICIAL_CLINIC_ADDRESS } from "@/lib/clinic-info";
 import {
   Send,
   CheckCircle2,
@@ -46,7 +47,7 @@ export default function RegistrationForm({
     referralSource: "Social Media (Facebook / Instagram)",
     concernsSummary: "",
     consultationFormat: "Physical Consultation (Lagos Clinic)",
-    preferredClinic: "67 B H St, Ipaja, Lagos State 102213, Nigeria",
+    preferredClinic: OFFICIAL_CLINIC_ADDRESS,
     preferredTimeframe: "As soon as possible",
     consent: false,
     honeypot: "",
@@ -177,7 +178,7 @@ export default function RegistrationForm({
           referralSource: "Social Media (Facebook / Instagram)",
           concernsSummary: "",
           consultationFormat: "Physical Consultation (Lagos Clinic)",
-          preferredClinic: "67 B H St, Ipaja, Lagos State 102213, Nigeria",
+          preferredClinic: OFFICIAL_CLINIC_ADDRESS,
           preferredTimeframe: "As soon as possible",
           consent: false,
           honeypot: "",
@@ -687,7 +688,7 @@ export default function RegistrationForm({
                         readOnly
                         className="text-emerald-600 focus:ring-emerald-500"
                       />
-                      <span>67 B H St, Ipaja, Lagos State 102213, Nigeria</span>
+                      <span>{OFFICIAL_CLINIC_ADDRESS}</span>
                     </div>
                   </div>
                 )}

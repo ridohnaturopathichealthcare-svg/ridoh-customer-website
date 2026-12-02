@@ -299,11 +299,32 @@ async function runConsolidatedVerification() {
     "utf8"
   );
 
-  // Confirm zero prices and correct official address in document generators
+  const clinicInfoSrc = fs.readFileSync(
+    path.join(websiteRoot, "src/lib/clinic-info.ts"),
+    "utf8"
+  );
+  const footerSrc = fs.readFileSync(
+    path.join(websiteRoot, "src/components/Footer.tsx"),
+    "utf8"
+  );
+  const hasPrivacyAndTerms =
+    fs.existsSync(path.join(websiteRoot, "src/app/privacy-policy/page.tsx")) &&
+    fs.existsSync(path.join(websiteRoot, "src/app/terms-of-service/page.tsx")) &&
+    footerSrc.includes("/privacy-policy") &&
+    footerSrc.includes("/terms-of-service");
+  assert(
+    hasPrivacyAndTerms,
+    "Privacy Policy & Terms of Service pages and Footer links must exist"
+  );
+
+  // Confirm zero prices and canonical official contact details in document generators
   assert(!pdfGenSrc.includes("1,650,000") && !pdfGenSrc.includes("885,000") && !pdfGenSrc.includes("₦"));
   assert(!docxGenSrc.includes("1,650,000") && !docxGenSrc.includes("885,000") && !docxGenSrc.includes("₦"));
-  assert(pdfGenSrc.includes("67 B H St, Ipaja, Lagos State 102213, Nigeria"));
-  assert(docxGenSrc.includes("67 B H St, Ipaja, Lagos State 102213, Nigeria"));
+  assert(
+    clinicInfoSrc.includes("House 67, BH Street, Shagar Estate, Along Ayobo-Ipaja Road, Ipaja, Lagos State, Nigeria.") &&
+      pdfGenSrc.includes("OFFICIAL_CLINIC_ADDRESS") &&
+      docxGenSrc.includes("OFFICIAL_CLINIC_ADDRESS")
+  );
 
   // Generate synthetic lightweight PDF in memory
   const syntheticPdfBuffer = await new Promise((resolve, reject) => {
@@ -313,9 +334,9 @@ async function runConsolidatedVerification() {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    doc.fontSize(15).text("RIDOH NATUROPATHIC HEALTHCARE LTD.", { align: "center" });
+    doc.fontSize(15).text("RIDOH NATUROPATHIC HEALTHCARE CENTER", { align: "center" });
     doc.fontSize(12).text("SYNTHETIC CLINICAL INTAKE SUMMARY — PRE-DEPLOY VERIFICATION", { align: "center" });
-    doc.fontSize(9).text("Reference: RID-AUT-20261130-0001 | Address: 67 B H St, Ipaja, Lagos State 102213, Nigeria");
+    doc.fontSize(9).text("Reference: RID-AUT-20261130-0001 | House 67, BH Street, Shagar Estate, Along Ayobo-Ipaja Road, Ipaja, Lagos State, Nigeria.");
     doc.text("Child: Synthetic Test Child | Parent: Synthetic Test Parent | Consultation: Online");
     doc.end();
   });
