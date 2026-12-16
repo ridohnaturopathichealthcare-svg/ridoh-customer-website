@@ -2106,7 +2106,7 @@ export default function AutismIntakeForm({
               <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-blue-950 space-y-1">
                 <div className="flex items-center gap-2 font-bold text-blue-900">
                   <ShieldCheck className="w-4 h-4 text-blue-700 flex-shrink-0" />
-                  <span>Nigeria Data Protection Act (NDPA) &amp; Clinical Privacy Notice</span>
+                  <span>Clinical Privacy &amp; Data Handling Notice</span>
                 </div>
                 <p className="text-[11px] text-blue-900 leading-relaxed">
                   Your submitted clinical answers and attached records are encrypted and retained strictly for clinical care by RIDOH Naturopathic Healthcare Ltd. They are never sold, disclosed to third parties, or added to public marketing spreadsheets. You retain the right to request access to or deletion of your submitted records at any time by contacting your assigned case coordinator.

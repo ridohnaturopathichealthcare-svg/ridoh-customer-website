@@ -11,10 +11,48 @@ export interface SupabaseConfig {
 }
 
 /**
+ * Returns true ONLY when running inside a verified deployed cloud runtime
+ * (Netlify / Lambda / explicit RIDOH_DEPLOYMENT_ENV="production") with NODE_ENV="production".
+ * Locally executed `next build` or `next start` (where NODE_ENV="production" without
+ * deployment runtime indicators) returns false so local builds stay isolated by default.
+ */
+export function isDeployedProductionRuntime(): boolean {
+  const isCloudRuntime =
+    process.env.NETLIFY === "true" ||
+    Boolean(process.env.DEPLOY_ID) ||
+    Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME) ||
+    process.env.RIDOH_DEPLOYMENT_ENV === "production";
+  return isCloudRuntime && process.env.NODE_ENV === "production";
+}
+
+/**
+ * Prevents local development, Test Mode, AND locally executed production builds from
+ * unintentionally reading or modifying production Supabase patient records even when
+ * `.env.local` contains live credentials.
+ * - Deployed production runtimes (Netlify/cloud) are NEVER isolated (live Supabase active).
+ * - Locally, live Supabase is blocked by default unless explicitly opted in via
+ *   `RIDOH_ALLOW_LOCAL_LIVE_SUPABASE="true"` AND `RIDOH_CRM_TEST_MODE !== "true"`.
+ */
+export function isLocalIsolationActive(): boolean {
+  if (isDeployedProductionRuntime()) {
+    return false;
+  }
+  if (process.env.RIDOH_CRM_TEST_MODE === "true") {
+    return true;
+  }
+  return process.env.RIDOH_ALLOW_LOCAL_LIVE_SUPABASE !== "true";
+}
+
+/**
  * Retrieves server-side Supabase configuration.
  * NEVER uses NEXT_PUBLIC_* for service role keys to prevent browser exposure.
+ * Returns null when local/test isolation is active so production patient records cannot be touched.
  */
 export function getSupabaseConfig(): SupabaseConfig | null {
+  if (isLocalIsolationActive()) {
+    return null;
+  }
+
   const url = process.env.SUPABASE_URL?.trim().replace(/\/+$/, "");
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
@@ -35,12 +73,14 @@ export function isSupabaseConfigured(): boolean {
 
 export function getSupabaseDiagnosticStatus(): {
   configured: boolean;
+  isolatedLocalMode: boolean;
   hasUrl: boolean;
   hasServiceRoleKey: boolean;
   bucket: string;
 } {
   return {
     configured: isSupabaseConfigured(),
+    isolatedLocalMode: isLocalIsolationActive(),
     hasUrl: Boolean(process.env.SUPABASE_URL?.trim()),
     hasServiceRoleKey: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
     bucket: SUPABASE_BUCKET,
@@ -168,12 +208,16 @@ export async function listRecordsFromSupabase(): Promise<
     selectedProgram?: string;
     attachmentsCount?: number;
     storageSource?: string;
+    workflowStatus?: string;
+    workflowStatusNote?: string;
+    workflowStatusUpdatedAt?: string;
+    workflowStatusUpdatedBy?: string;
   }>
 > {
   const cfg = getSupabaseConfig();
   if (!cfg) return [];
 
-  const url = `${cfg.url}/rest/v1/${SUPABASE_TABLE}?select=intake_id,programme,parent_name,child_name,child_age,whatsapp,preferred_consultation,created_at,expires_at,revoked,attachments_count&order=created_at.desc`;
+  const url = `${cfg.url}/rest/v1/${SUPABASE_TABLE}?select=intake_id,programme,parent_name,child_name,child_age,whatsapp,preferred_consultation,created_at,expires_at,revoked,attachments_count,payload&order=created_at.desc`;
 
   const response = await fetch(url, {
     method: "GET",
@@ -203,6 +247,10 @@ export async function listRecordsFromSupabase(): Promise<
     selectedProgram: r.programme || "Premium Personalized Autism Care Program",
     attachmentsCount: typeof r.attachments_count === "number" ? r.attachments_count : 0,
     storageSource: "supabase",
+    workflowStatus: r.payload?.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED",
+    workflowStatusNote: r.payload?.workflowStatusNote,
+    workflowStatusUpdatedAt: r.payload?.workflowStatusUpdatedAt,
+    workflowStatusUpdatedBy: r.payload?.workflowStatusUpdatedBy,
   }));
 }
 

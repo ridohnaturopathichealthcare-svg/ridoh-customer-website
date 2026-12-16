@@ -11,6 +11,9 @@ import {
   revokeDownloadToken,
   rotateDownloadToken,
   deleteIntakeRecord,
+  updateIntakeWorkflowStatus,
+  updateIntakeRecordData,
+  AssessmentWorkflowStatus,
   migrateExistingRecordsToSupabase,
   isNetlifyBlobsActive,
   logAuditAccess,
@@ -20,16 +23,46 @@ import {
 } from "@/lib/autism-intake-storage";
 import { getSupabaseDiagnosticStatus } from "@/lib/supabase-storage";
 import { getEmailNotificationDiagnosticStatus } from "@/lib/email-notifications";
+import { canManageAppointments, resolveIndividualCrmActor } from "@/lib/crm-auth";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Helper to authenticate staff requests via Session Cookie, Authorization Bearer, or custom header.
  */
-function authenticateStaff(
+async function authenticateStaff(
   req: NextRequest,
   clientIp?: string
-): { authorized: boolean; errorResponse?: NextResponse } {
+): Promise<{
+  authorized: boolean;
+  actorRole?: string;
+  actorName?: string;
+  authMode?: string;
+  errorResponse?: NextResponse;
+}> {
+  // 0. Prefer individual CRM session cookie (CLINICAL_COORDINATOR, ADMIN_STAFF, MANAGEMENT)
+  const individual = await resolveIndividualCrmActor(req);
+  if (individual.actor) {
+    if (canManageAppointments(individual.actor)) {
+      return {
+        authorized: true,
+        actorRole: individual.actor.role,
+        actorName: individual.actor.fullName,
+        authMode: individual.actor.authMode,
+      };
+    }
+    return {
+      authorized: false,
+      errorResponse: NextResponse.json(
+        {
+          success: false,
+          message: "Forbidden. Doctors should sign in via the dedicated /doctor portal.",
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
   const staffSecret = getStaffSecret();
 
   // 1. Mandatory server-side configuration check
@@ -48,10 +81,10 @@ function authenticateStaff(
     };
   }
 
-  // 2. Check HTTP-only session cookie (preferred for portal browsers)
+  // 2. Check HTTP-only legacy session cookie (transition compatibility)
   const sessionCookie = req.cookies.get("ridoh_staff_session")?.value;
   if (sessionCookie && verifyStaffSession(sessionCookie, staffSecret)) {
-    return { authorized: true };
+    return { authorized: true, actorRole: "LEGACY_STAFF", authMode: "LEGACY_SHARED_TOKEN" };
   }
 
   // 3. Extract credential from header or query param (for API / CLI clients)
@@ -92,7 +125,7 @@ function authenticateStaff(
 
 export async function GET(req: NextRequest) {
   const clientIp = req.headers.get("x-forwarded-for") || undefined;
-  const auth = authenticateStaff(req, clientIp);
+  const auth = await authenticateStaff(req, clientIp);
 
   if (!auth.authorized) {
     await logAuditAccess({
@@ -114,7 +147,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         success: true,
         authenticated: true,
-        role: "CLINICAL_STAFF",
+        role: auth.actorRole || "CLINICAL_STAFF",
+        actorName: auth.actorName || null,
+        authMode: auth.authMode || "LEGACY_SHARED_TOKEN",
       });
     }
 
@@ -148,6 +183,13 @@ export async function GET(req: NextRequest) {
         createdAt: record.createdAt,
         expiresAt: record.expiresAt,
         tokenRevoked: Boolean(record.revoked),
+        workflowStatus: record.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED",
+        workflowStatusNote: record.workflowStatusNote || "",
+        workflowStatusUpdatedAt: record.workflowStatusUpdatedAt || null,
+        workflowStatusUpdatedBy: record.workflowStatusUpdatedBy || null,
+        workflowStatusHistory: record.workflowStatusHistory || [],
+        lastEditedAt: record.lastEditedAt || null,
+        lastEditedBy: record.lastEditedBy || null,
         data: record.data,
         downloads: {
           docx: `/api/intake/download?id=${sanitizedId}&staffTicket=${staffTicket}&format=docx`,
@@ -173,13 +215,40 @@ export async function GET(req: NextRequest) {
       clientIp,
     });
 
+    const sbStatus = getSupabaseDiagnosticStatus();
+    const blobsActive = isNetlifyBlobsActive();
+    const storageBackend = sbStatus.isolatedLocalMode
+      ? {
+          mode: "isolated-local",
+          label: "Isolated Local Test Store",
+          detail: "Live Supabase & external integrations disabled",
+        }
+      : sbStatus.configured
+      ? {
+          mode: "supabase",
+          label: "Supabase PostgreSQL & Storage",
+          detail: "Authoritative DB + Private Bucket",
+        }
+      : blobsActive
+      ? {
+          mode: "netlify-blobs",
+          label: "Netlify Blobs (Legacy)",
+          detail: "Pre-Supabase fallback storage",
+        }
+      : {
+          mode: "local",
+          label: "Local Dev Storage",
+          detail: "Non-production filesystem",
+        };
+
     return NextResponse.json({
       success: true,
       count: allIntakes.length,
       intakes: allIntakes,
       diagnostics: {
-        supabase: getSupabaseDiagnosticStatus(),
-        netlifyBlobsActive: isNetlifyBlobsActive(),
+        supabase: sbStatus,
+        netlifyBlobsActive: blobsActive,
+        storageBackend,
         emailNotifications: getEmailNotificationDiagnosticStatus(),
       },
     });
@@ -324,7 +393,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Protected administrative actions (require active staff authentication)
-    const auth = authenticateStaff(req, clientIp);
+    const auth = await authenticateStaff(req, clientIp);
     if (!auth.authorized) {
       await logAuditAccess({
         action: "STAFF_ADMIN_ACTION_DENIED",
@@ -389,6 +458,65 @@ export async function POST(req: NextRequest) {
         });
       }
       return NextResponse.json(result, { status: 400 });
+    }
+
+    if (action === "update_status") {
+      const { actor: individualActor } = await resolveIndividualCrmActor(req);
+      const actorName = individualActor?.fullName || "Authorized Staff";
+      const result = await updateIntakeWorkflowStatus(
+        cleanId,
+        String(body.status || "") as AssessmentWorkflowStatus,
+        typeof body.note === "string" ? body.note : undefined,
+        actorName
+      );
+      await logAuditAccess({
+        intakeId: cleanId,
+        action: `STAFF_UPDATE_STATUS_${String(body.status || "UNKNOWN")}`,
+        actor: "STAFF",
+        status: result.success ? "SUCCESS" : "DENIED",
+        clientIp,
+      });
+      return NextResponse.json(
+        {
+          success: result.success,
+          message: result.message,
+          workflowStatus: result.record?.workflowStatus,
+          workflowStatusNote: result.record?.workflowStatusNote,
+          workflowStatusUpdatedAt: result.record?.workflowStatusUpdatedAt,
+          workflowStatusUpdatedBy: result.record?.workflowStatusUpdatedBy,
+          workflowStatusHistory: result.record?.workflowStatusHistory || [],
+        },
+        { status: result.success ? 200 : 400 }
+      );
+    }
+
+    if (action === "edit_record") {
+      const { actor: individualActor } = await resolveIndividualCrmActor(req);
+      const actorName = individualActor?.fullName || "Authorized Staff";
+      if (!body.patch || typeof body.patch !== "object") {
+        return NextResponse.json(
+          { success: false, message: "Edit payload (patch) is required." },
+          { status: 400 }
+        );
+      }
+      const result = await updateIntakeRecordData(cleanId, body.patch, actorName);
+      await logAuditAccess({
+        intakeId: cleanId,
+        action: "STAFF_EDIT_ASSESSMENT_RECORD",
+        actor: "STAFF",
+        status: result.success ? "SUCCESS" : "DENIED",
+        clientIp,
+      });
+      return NextResponse.json(
+        {
+          success: result.success,
+          message: result.message,
+          data: result.record?.data,
+          lastEditedAt: result.record?.lastEditedAt,
+          lastEditedBy: result.record?.lastEditedBy,
+        },
+        { status: result.success ? 200 : 400 }
+      );
     }
 
     if (action === "delete_record") {

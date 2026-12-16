@@ -1,5 +1,6 @@
 import { google } from "googleapis";
 import { CustomerRegistrationPayload, SubmissionResponse } from "./types";
+import { isLocalIsolationActive } from "./supabase-storage";
 
 // In-memory cache for recent submissions to prevent duplicate clicks/submissions
 const recentSubmissions = new Map<string, number>();
@@ -137,6 +138,18 @@ export async function recordRegistrationToGoogleSheets(
   const submittedAt = now.toISOString();
   const formattedDate = now.toLocaleString("en-GB", { timeZone: "Africa/Lagos" });
 
+  // Prevent local development / Test Mode runs from writing synthetic data to live Google Sheets
+  if (isLocalIsolationActive()) {
+    return {
+      success: true,
+      reference,
+      submittedAt,
+      message:
+        "Registration recorded in isolated local test mode (live Google Sheets integration is disabled).",
+      code: "LOCAL_TEST_SIMULATED",
+    };
+  }
+
   // 4. Check for Google Sheets credentials
   const serviceEmail = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   const rawPrivateKey = process.env.GOOGLE_PRIVATE_KEY;
@@ -267,7 +280,7 @@ export async function recordRegistrationToGoogleSheets(
       await sheets.spreadsheets.values.append({
         spreadsheetId,
         range: `${sheetName}!A:R`,
-        valueInputOption: "USER_ENTERED",
+        valueInputOption: "RAW",
         requestBody: {
           values: [rowValues],
         },

@@ -154,7 +154,7 @@ async function runSheetsSetupAndVerification() {
   await sheets.spreadsheets.values.update({
     spreadsheetId,
     range: `${sheetName}!A1:R1`,
-    valueInputOption: "USER_ENTERED",
+    valueInputOption: "RAW",
     requestBody: {
       values: [HEADINGS_18_COLUMNS],
     },
@@ -192,7 +192,7 @@ async function runSheetsSetupAndVerification() {
   await sheets.spreadsheets.values.append({
     spreadsheetId,
     range: `${sheetName}!A:R`,
-    valueInputOption: "USER_ENTERED",
+    valueInputOption: "RAW",
     requestBody: {
       values: [syntheticRow],
     },

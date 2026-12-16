@@ -29,8 +29,72 @@ import {
   CheckSquare,
   Square,
   Check,
+  Pencil,
+  Trash2,
+  Save,
+  Tag,
 } from "lucide-react";
 import { AutismIntakeData } from "@/lib/autism-intake-types";
+import StaffCrmWorkspace from "@/components/StaffCrmWorkspace";
+import ManagementAutomationCentre from "@/components/ManagementAutomationCentre";
+
+type AssessmentWorkflowStatus =
+  | "ASSESSMENT_REPORT_SUBMITTED"
+  | "UNDER_CLINICAL_REVIEW"
+  | "CARE_BOOKED"
+  | "MEDICATION_PROTOCOL_SENT"
+  | "FOLLOW_UP_IN_PROGRESS"
+  | "COMPLETED"
+  | "ARCHIVED";
+
+const ASSESSMENT_STATUS_OPTIONS: Array<{
+  value: AssessmentWorkflowStatus;
+  label: string;
+  badgeClass: string;
+}> = [
+  {
+    value: "ASSESSMENT_REPORT_SUBMITTED",
+    label: "Assessment Report Submitted",
+    badgeClass: "bg-blue-50 text-blue-800 border-blue-200",
+  },
+  {
+    value: "UNDER_CLINICAL_REVIEW",
+    label: "Under Clinical Review",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+  },
+  {
+    value: "CARE_BOOKED",
+    label: "Care Booked",
+    badgeClass: "bg-purple-50 text-purple-800 border-purple-200",
+  },
+  {
+    value: "MEDICATION_PROTOCOL_SENT",
+    label: "Medication Protocol Sent",
+    badgeClass: "bg-teal-50 text-teal-800 border-teal-200",
+  },
+  {
+    value: "FOLLOW_UP_IN_PROGRESS",
+    label: "Follow-Up In Progress",
+    badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",
+  },
+  {
+    value: "COMPLETED",
+    label: "Completed",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  },
+  {
+    value: "ARCHIVED",
+    label: "Archived / Closed",
+    badgeClass: "bg-slate-100 text-slate-700 border-slate-300",
+  },
+];
+
+function getStatusMeta(status?: string) {
+  return (
+    ASSESSMENT_STATUS_OPTIONS.find((o) => o.value === status) ||
+    ASSESSMENT_STATUS_OPTIONS[0]
+  );
+}
 
 interface IntakeSummary {
   intakeId: string;
@@ -44,6 +108,10 @@ interface IntakeSummary {
   createdAt: string;
   expiresAt: string;
   revoked: boolean;
+  workflowStatus?: AssessmentWorkflowStatus;
+  workflowStatusNote?: string;
+  workflowStatusUpdatedAt?: string;
+  workflowStatusUpdatedBy?: string;
 }
 
 interface IntakeDetailResponse {
@@ -52,6 +120,18 @@ interface IntakeDetailResponse {
   createdAt: string;
   expiresAt: string;
   tokenRevoked: boolean;
+  workflowStatus?: AssessmentWorkflowStatus;
+  workflowStatusNote?: string;
+  workflowStatusUpdatedAt?: string | null;
+  workflowStatusUpdatedBy?: string | null;
+  workflowStatusHistory?: Array<{
+    status: AssessmentWorkflowStatus;
+    note?: string;
+    updatedBy: string;
+    updatedAt: string;
+  }>;
+  lastEditedAt?: string | null;
+  lastEditedBy?: string | null;
   data: AutismIntakeData;
   downloads: {
     docx: string;
@@ -62,6 +142,15 @@ interface IntakeDetailResponse {
 
 export default function StaffPortalPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [actorRole, setActorRole] = useState<string>("CLINICAL_STAFF");
+  const [actorName, setActorName] = useState<string | null>(null);
+  const [authMode, setAuthMode] = useState<string>("LEGACY_SHARED_TOKEN");
+  const [loginMode, setLoginMode] = useState<"individual" | "legacy">("individual");
+  const [staffEmail, setStaffEmail] = useState("");
+  const [staffPassword, setStaffPassword] = useState("");
+  const [portalTab, setPortalTab] = useState<
+    "INTAKES" | "APPOINTMENTS" | "BRIEFS" | "FOLLOWUPS" | "JOURNEYS" | "AUTOMATION"
+  >("INTAKES");
   const [authToken, setAuthToken] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -70,6 +159,21 @@ export default function StaffPortalPage() {
   const [intakes, setIntakes] = useState<IntakeSummary[]>([]);
   const [loadingIntakes, setLoadingIntakes] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | AssessmentWorkflowStatus>("ALL");
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
+  const [modalStatus, setModalStatus] = useState<AssessmentWorkflowStatus>("ASSESSMENT_REPORT_SUBMITTED");
+  const [modalStatusNote, setModalStatusNote] = useState("");
+  const [isEditingFile, setIsEditingFile] = useState(false);
+  const [editForm, setEditForm] = useState<Record<string, string>>({});
+  const [storageBackend, setStorageBackend] = useState<{
+    mode: string;
+    label: string;
+    detail: string;
+  }>({
+    mode: "supabase",
+    label: "Supabase PostgreSQL & Storage",
+    detail: "Zero clinical data on Sheets",
+  });
 
   const [selectedIntake, setSelectedIntake] = useState<IntakeDetailResponse | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -98,6 +202,9 @@ export default function StaffPortalPage() {
         const data = await res.json();
         if (data.authenticated) {
           setIsAuthenticated(true);
+          setActorRole(data.role || "CLINICAL_STAFF");
+          setActorName(data.actorName || null);
+          setAuthMode(data.authMode || "LEGACY_SHARED_TOKEN");
           loadIntakes();
           return;
         }
@@ -105,6 +212,46 @@ export default function StaffPortalPage() {
       setIsAuthenticated(false);
     } catch {
       setIsAuthenticated(false);
+    }
+  };
+
+  const handleIndividualLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffEmail.trim() || !staffPassword) {
+      setLoginError("Please enter your staff email address and password.");
+      return;
+    }
+    setLoginLoading(true);
+    setLoginError(null);
+    try {
+      const res = await fetch("/api/crm/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "login",
+          email: staffEmail.trim(),
+          password: staffPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.actor?.role === "DOCTOR") {
+          setLoginError("Doctor accounts should sign in via the dedicated /doctor portal.");
+          return;
+        }
+        setStaffPassword("");
+        setIsAuthenticated(true);
+        setActorRole(data.actor?.role || "CLINICAL_STAFF");
+        setActorName(data.actor?.fullName || null);
+        setAuthMode(data.actor?.authMode || "SUPABASE_AUTH");
+        loadIntakes();
+      } else {
+        setLoginError(data.message || "Invalid email or password.");
+      }
+    } catch {
+      setLoginError("Communication error while verifying credentials. Please retry.");
+    } finally {
+      setLoginLoading(false);
     }
   };
 
@@ -129,6 +276,9 @@ export default function StaffPortalPage() {
 
       if (res.ok && data.success) {
         setIsAuthenticated(true);
+        setActorRole("LEGACY_STAFF");
+        setActorName("Legacy Shared Staff Session");
+        setAuthMode("LEGACY_SHARED_TOKEN");
         setAuthToken("");
         loadIntakes();
       } else {
@@ -143,11 +293,18 @@ export default function StaffPortalPage() {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/intake/staff", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "logout" }),
-      });
+      await Promise.all([
+        fetch("/api/intake/staff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "logout" }),
+        }),
+        fetch("/api/crm/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "logout" }),
+        }),
+      ]);
     } catch {
       // Ignored
     }
@@ -164,6 +321,9 @@ export default function StaffPortalPage() {
       const res = await fetch("/api/intake/staff");
       if (res.ok) {
         const data = await res.json();
+        if (data.diagnostics?.storageBackend) {
+          setStorageBackend(data.diagnostics.storageBackend);
+        }
         if (data.success && Array.isArray(data.intakes)) {
           setIntakes(data.intakes);
           if (typeof window !== "undefined") {
@@ -185,15 +345,40 @@ export default function StaffPortalPage() {
     }
   };
 
-  const viewIntakeDetails = async (id: string) => {
+  const populateEditForm = (d: AutismIntakeData) => {
+    setEditForm({
+      childFullName: d.childFullName || "",
+      currentAge: d.currentAge || "",
+      parentFullName: d.parentFullName || "",
+      relationshipToChild: d.relationshipToChild || "",
+      whatsappNumber: d.whatsappNumber || "",
+      emailAddress: d.emailAddress || "",
+      cityState: (d as any).cityState || "",
+      selectedProgram: d.selectedProgram || "Premium Personalized Autism Care Program",
+      preferredConsultation: d.preferredConsultation || "Online",
+      mainConcerns: (d as any).mainConcerns || "",
+      currentMedications: (d as any).currentMedications || "",
+      allergies: (d as any).allergies || "",
+      goals3Months: (d as any).goals3Months || "",
+    });
+  };
+
+  const viewIntakeDetails = async (id: string, openInEditMode = false) => {
     setLoadingDetail(true);
     setActionNotice(null);
+    setIsEditingFile(false);
     try {
       const res = await fetch(`/api/intake/staff?id=${encodeURIComponent(id)}`);
       if (res.ok) {
         const data: IntakeDetailResponse = await res.json();
         if (data.success) {
           setSelectedIntake(data);
+          setModalStatus(data.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED");
+          setModalStatusNote(data.workflowStatusNote || "");
+          if (openInEditMode) {
+            populateEditForm(data.data);
+            setIsEditingFile(true);
+          }
         }
       } else if (res.status === 401) {
         setIsAuthenticated(false);
@@ -202,6 +387,146 @@ export default function StaffPortalPage() {
       console.error("Failed to load intake details:", err);
     } finally {
       setLoadingDetail(false);
+    }
+  };
+
+  const handleUpdateStatus = async (
+    intakeId: string,
+    newStatus: AssessmentWorkflowStatus,
+    note?: string
+  ) => {
+    setUpdatingStatusId(intakeId);
+    setActionNotice(null);
+    try {
+      const res = await fetch("/api/intake/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_status",
+          intakeId,
+          status: newStatus,
+          note: note ?? "",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setIntakes((prev) =>
+          prev.map((item) =>
+            item.intakeId === intakeId
+              ? {
+                  ...item,
+                  workflowStatus: data.workflowStatus || newStatus,
+                  workflowStatusNote: data.workflowStatusNote,
+                  workflowStatusUpdatedAt: data.workflowStatusUpdatedAt,
+                  workflowStatusUpdatedBy: data.workflowStatusUpdatedBy,
+                }
+              : item
+          )
+        );
+        if (selectedIntake && selectedIntake.intakeId === intakeId) {
+          setSelectedIntake({
+            ...selectedIntake,
+            workflowStatus: data.workflowStatus || newStatus,
+            workflowStatusNote: data.workflowStatusNote || "",
+            workflowStatusUpdatedAt: data.workflowStatusUpdatedAt,
+            workflowStatusUpdatedBy: data.workflowStatusUpdatedBy,
+            workflowStatusHistory: data.workflowStatusHistory || selectedIntake.workflowStatusHistory,
+          });
+        }
+        setActionNotice({
+          text: `Status for ${intakeId} updated to "${getStatusMeta(newStatus).label}".`,
+          type: "success",
+        });
+      } else {
+        setActionNotice({
+          text: data.message || "Failed to update assessment status.",
+          type: "error",
+        });
+      }
+    } catch {
+      setActionNotice({ text: "Network error while updating status.", type: "error" });
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!selectedIntake) return;
+    setActionLoading("edit");
+    setActionNotice(null);
+    try {
+      const res = await fetch("/api/intake/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "edit_record",
+          intakeId: selectedIntake.intakeId,
+          patch: editForm,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSelectedIntake({
+          ...selectedIntake,
+          data: data.data || { ...selectedIntake.data, ...editForm },
+          lastEditedAt: data.lastEditedAt,
+          lastEditedBy: data.lastEditedBy,
+        });
+        setIsEditingFile(false);
+        setActionNotice({
+          text: `Assessment file ${selectedIntake.intakeId} updated and saved.`,
+          type: "success",
+        });
+        await loadIntakes();
+      } else {
+        setActionNotice({ text: data.message || "Failed to save edits.", type: "error" });
+      }
+    } catch {
+      setActionNotice({ text: "Network error while saving edits.", type: "error" });
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDeleteRecord = async (intakeId: string, childName?: string) => {
+    const confirmed = window.confirm(
+      `Permanently delete assessment file ${intakeId}${childName ? ` (${childName})` : ""} and all associated attachments? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    setActionLoading(`delete:${intakeId}`);
+    setActionNotice(null);
+    try {
+      const res = await fetch("/api/intake/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "delete_record",
+          intakeId,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setIntakes((prev) => prev.filter((item) => item.intakeId !== intakeId));
+        setSelectedIds((prev) => prev.filter((id) => id !== intakeId));
+        if (selectedIntake?.intakeId === intakeId) {
+          setSelectedIntake(null);
+          setIsEditingFile(false);
+        }
+        setActionNotice({
+          text: `Assessment file ${intakeId} permanently deleted.`,
+          type: "success",
+        });
+      } else {
+        setActionNotice({
+          text: data.message || "Failed to delete assessment file.",
+          type: "error",
+        });
+      }
+    } catch {
+      setActionNotice({ text: "Network error while deleting file.", type: "error" });
+    } finally {
+      setActionLoading(null);
     }
   };
 
@@ -333,8 +658,11 @@ export default function StaffPortalPage() {
     }, 800);
   };
 
-  // Filter intakes by reference, child name, parent name, whatsapp, or submission date
+  // Filter intakes by workflow status + reference, child name, parent name, whatsapp, or submission date
   const filteredIntakes = intakes.filter((item) => {
+    const itemStatus = item.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED";
+    if (statusFilter !== "ALL" && itemStatus !== statusFilter) return false;
+
     const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
 
@@ -408,10 +736,79 @@ export default function StaffPortalPage() {
               </div>
             )}
 
+            <div className="grid grid-cols-2 gap-1.5 mb-5 p-1 rounded-xl bg-slate-100 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMode("individual");
+                  setLoginError(null);
+                }}
+                className={`py-2 rounded-lg transition-colors ${
+                  loginMode === "individual"
+                    ? "bg-white text-ridoh-navy shadow-xs"
+                    : "text-slate-600"
+                }`}
+              >
+                Staff Account
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMode("legacy");
+                  setLoginError(null);
+                }}
+                className={`py-2 rounded-lg transition-colors ${
+                  loginMode === "legacy"
+                    ? "bg-white text-ridoh-navy shadow-xs"
+                    : "text-slate-600"
+                }`}
+              >
+                Transition Token
+              </button>
+            </div>
+
+            {loginMode === "individual" ? (
+              <form onSubmit={handleIndividualLogin} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Staff Email Address
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={staffEmail}
+                    onChange={(e) => setStaffEmail(e.target.value)}
+                    placeholder="coordinator@ridohhealthcare.com.ng"
+                    className="w-full px-4 py-3 text-sm rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={staffPassword}
+                    onChange={(e) => setStaffPassword(e.target.value)}
+                    placeholder="Enter your individual password"
+                    className="w-full px-4 py-3 text-sm rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-md transition-all disabled:opacity-60 cursor-pointer"
+                >
+                  <Lock className="w-4 h-4 text-emerald-400" />
+                  <span>{loginLoading ? "Authenticating..." : "Sign In with Staff Account"}</span>
+                </button>
+              </form>
+            ) : (
             <form onSubmit={handleLogin} className="space-y-5">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  Staff Access Token / Credential
+                  Staff Access Token / Credential (Transition Only)
                 </label>
                 <div className="relative">
                   <input
@@ -446,11 +843,12 @@ export default function StaffPortalPage() {
                 ) : (
                   <>
                     <Lock className="w-4 h-4 text-emerald-400" />
-                    <span>Sign In to Clinical Portal</span>
+                    <span>Sign In with Transition Token</span>
                   </>
                 )}
               </button>
             </form>
+            )}
 
             <div className="mt-6 pt-5 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed space-y-2">
               <p className="flex items-center gap-1.5 font-semibold text-slate-700">
@@ -458,7 +856,7 @@ export default function StaffPortalPage() {
                 <span>Privacy &amp; Data Protection Notice</span>
               </p>
               <p>
-                This clinical portal is restricted to authorized RIDOH Naturopathic Healthcare personnel. All actions, downloads, and searches are cryptographically audited in compliance with the Nigeria Data Protection Act (NDPA).
+                This clinical portal is restricted to authorized RIDOH Naturopathic Healthcare personnel. Access, downloads, and searches are logged for security and privacy governance (formal NDPA compliance review pending).
               </p>
             </div>
           </div>
@@ -534,8 +932,59 @@ export default function StaffPortalPage() {
       </header>
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
-        
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
+        {/* Staff Workspace Navigation Tabs */}
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-2xl border border-slate-200 shadow-xs">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { id: "INTAKES", label: "Clinical Intakes" },
+                { id: "JOURNEYS", label: "Customer Journeys" },
+                { id: "APPOINTMENTS", label: "Appointments & Booking" },
+                { id: "BRIEFS", label: "Clinical Briefs" },
+                { id: "FOLLOWUPS", label: "Follow-Up Tasks" },
+                { id: "AUTOMATION", label: "Automation Centre" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setPortalTab(t.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                  portalTab === t.id
+                    ? "bg-ridoh-navy text-white shadow-xs"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-slate-600 px-2">
+            {actorName && <span className="font-semibold text-ridoh-navy">{actorName}</span>}
+            <Link href="/doctor" className="text-emerald-800 hover:underline font-bold">
+              Doctor&apos;s Portal →
+            </Link>
+          </div>
+        </div>
+
+        {(portalTab === "APPOINTMENTS" || portalTab === "BRIEFS" || portalTab === "FOLLOWUPS") && (
+          <StaffCrmWorkspace
+            section={portalTab}
+            actorRole={actorRole}
+            authMode={authMode}
+          />
+        )}
+
+        {(portalTab === "JOURNEYS" || portalTab === "AUTOMATION") && (
+          <ManagementAutomationCentre
+            activeSection={portalTab}
+            actorRole={actorRole}
+          />
+        )}
+
+        {portalTab === "INTAKES" && (
+        <>
         {/* Metric Summary Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
@@ -572,17 +1021,29 @@ export default function StaffPortalPage() {
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
-                Persistent Storage
+                Authoritative Storage
               </span>
-              <span className="text-sm font-bold text-emerald-700 mt-1 flex items-center gap-1">
-                <CheckCircle className="w-4 h-4" />
-                Netlify Blobs
+              <span
+                className={`text-sm font-bold mt-1 flex items-center gap-1 ${
+                  storageBackend.mode === "isolated-local"
+                    ? "text-amber-700"
+                    : "text-emerald-700"
+                }`}
+              >
+                <CheckCircle className="w-4 h-4 shrink-0" />
+                {storageBackend.label}
               </span>
               <span className="text-[11px] text-slate-500 block">
-                Zero clinical data on Sheets
+                {storageBackend.detail}
               </span>
             </div>
-            <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+            <div
+              className={`w-11 h-11 rounded-xl flex items-center justify-center ${
+                storageBackend.mode === "isolated-local"
+                  ? "bg-amber-50 text-amber-700"
+                  : "bg-emerald-50 text-emerald-700"
+              }`}
+            >
               <Shield className="w-6 h-6" />
             </div>
           </div>
@@ -590,18 +1051,64 @@ export default function StaffPortalPage() {
           <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
-                Security Policy
+                Access Controls
               </span>
               <span className="text-sm font-bold text-slate-800 mt-1 block">
-                NDPA Compliant
+                RBAC &amp; Audit Logged
               </span>
               <span className="text-[11px] text-slate-500 block">
-                15-Min Ticket Downloads
+                15-Min Ticket Downloads · Formal NDPA Review Pending
               </span>
             </div>
             <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
               <Lock className="w-6 h-6" />
             </div>
+          </div>
+        </div>
+
+        {/* Assessment Status Overview & Filter Strip */}
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-ridoh-navy flex items-center gap-1.5">
+              <Tag className="w-3.5 h-3.5 text-emerald-700" />
+              Assessment Status Overview
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Click a status to filter · Change any assessment status inline below
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setStatusFilter("ALL")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                statusFilter === "ALL"
+                  ? "bg-ridoh-navy text-white border-ridoh-navy"
+                  : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+              }`}
+            >
+              All ({intakes.length})
+            </button>
+            {ASSESSMENT_STATUS_OPTIONS.map((opt) => {
+              const count = intakes.filter(
+                (i) => (i.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED") === opt.value
+              ).length;
+              const active = statusFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setStatusFilter(opt.value)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                    active
+                      ? "bg-ridoh-navy text-white border-ridoh-navy"
+                      : `${opt.badgeClass} hover:opacity-85`
+                  }`}
+                >
+                  {opt.label} ({count})
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -762,6 +1269,7 @@ export default function StaffPortalPage() {
                   </th>
                   <th className="py-3.5 px-4">Reference</th>
                   <th className="py-3.5 px-4">Child&apos;s Name</th>
+                  <th className="py-3.5 px-4">Assessment Status</th>
                   <th className="py-3.5 px-4">Parent / Guardian</th>
                   <th className="py-3.5 px-4">WhatsApp Contact</th>
                   <th className="py-3.5 px-4">Programme</th>
@@ -773,7 +1281,7 @@ export default function StaffPortalPage() {
               <tbody className="divide-y divide-slate-100">
                 {loadingIntakes ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-400">
+                    <td colSpan={10} className="py-12 text-center text-slate-400">
                       <div className="inline-flex items-center gap-2">
                         <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
                         <span>Loading clinical intake records...</span>
@@ -782,7 +1290,7 @@ export default function StaffPortalPage() {
                   </tr>
                 ) : filteredIntakes.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-slate-500">
+                    <td colSpan={10} className="py-12 text-center text-slate-500">
                       {searchQuery ? (
                         <div>
                           <p className="font-semibold text-slate-700">No matching intake records found.</p>
@@ -840,6 +1348,34 @@ export default function StaffPortalPage() {
                               Age: {intake.childAge}
                             </span>
                           )}
+                        </td>
+
+                        {/* Inline Assessment Status Selector (Column 3 — always visible) */}
+                        <td
+                          className="py-4 px-4 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <select
+                            aria-label={`Assessment status for ${intake.intakeId}`}
+                            value={intake.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED"}
+                            disabled={updatingStatusId === intake.intakeId}
+                            onChange={(e) =>
+                              handleUpdateStatus(
+                                intake.intakeId,
+                                e.target.value as AssessmentWorkflowStatus,
+                                intake.workflowStatusNote
+                              )
+                            }
+                            className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-emerald-500 ${
+                              getStatusMeta(intake.workflowStatus).badgeClass
+                            }`}
+                          >
+                            {ASSESSMENT_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value} className="bg-white text-slate-900">
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
                         </td>
 
                         {/* Parent Name */}
@@ -922,18 +1458,39 @@ export default function StaffPortalPage() {
                         </td>
 
                         {/* Actions */}
-                        <td className="py-4 px-4 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              viewIntakeDetails(intake.intakeId);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-ridoh-navy bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200 transition-colors cursor-pointer"
-                          >
-                            <span>Review</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </button>
+                        <td
+                          className="py-4 px-4 text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => viewIntakeDetails(intake.intakeId, false)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-ridoh-navy bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200 transition-colors cursor-pointer"
+                            >
+                              <span>Review</span>
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title={`Edit ${intake.intakeId}`}
+                              onClick={() => viewIntakeDetails(intake.intakeId, true)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              title={`Delete ${intake.intakeId}`}
+                              disabled={actionLoading === `delete:${intake.intakeId}`}
+                              onClick={() => handleDeleteRecord(intake.intakeId, intake.childName)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -943,6 +1500,8 @@ export default function StaffPortalPage() {
             </table>
           </div>
         </div>
+        </>
+        )}
 
       </main>
 
@@ -1036,6 +1595,339 @@ export default function StaffPortalPage() {
 
             {/* Modal Body: Complete 11 Sections Viewer */}
             <div className="p-6 overflow-y-auto space-y-6 text-xs text-slate-800 flex-1">
+
+              {/* ASSESSMENT STATUS, EDIT & DELETE CONTROLS */}
+              <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-extrabold text-xs uppercase tracking-wider text-ridoh-navy flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Assessment Status &amp; File Controls</span>
+                  </h4>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!isEditingFile) {
+                          populateEditForm(selectedIntake.data);
+                        }
+                        setIsEditingFile(!isEditingFile);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>{isEditingFile ? "Cancel Edit" : "Edit File"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionLoading === `delete:${selectedIntake.intakeId}`}
+                      onClick={() =>
+                        handleDeleteRecord(
+                          selectedIntake.intakeId,
+                          selectedIntake.data.childFullName
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {actionLoading === `delete:${selectedIntake.intakeId}`
+                          ? "Deleting..."
+                          : "Delete File"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* One-Click Quick Status Buttons */}
+                <div className="space-y-1.5">
+                  <span className="block text-[11px] font-bold text-slate-700">
+                    Quick Update Status (1-Click):
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ASSESSMENT_STATUS_OPTIONS.map((opt) => {
+                      const isCurrent =
+                        (selectedIntake.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED") ===
+                        opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={updatingStatusId === selectedIntake.intakeId}
+                          onClick={() => {
+                            setModalStatus(opt.value);
+                            handleUpdateStatus(selectedIntake.intakeId, opt.value, modalStatusNote);
+                          }}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer disabled:opacity-50 ${
+                            isCurrent
+                              ? "bg-ridoh-navy text-white border-ridoh-navy shadow-xs"
+                              : `${opt.badgeClass} hover:opacity-85`
+                          }`}
+                        >
+                          {isCurrent ? `✓ ${opt.label}` : opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Status Selector + Optional Note */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Current Assessment Status
+                    </label>
+                    <select
+                      value={modalStatus}
+                      onChange={(e) => setModalStatus(e.target.value as AssessmentWorkflowStatus)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    >
+                      {ASSESSMENT_STATUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Status Note (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={modalStatusNote}
+                      onChange={(e) => setModalStatusNote(e.target.value)}
+                      placeholder="e.g., Protocol sent via WhatsApp on Mon..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      disabled={updatingStatusId === selectedIntake.intakeId}
+                      onClick={() =>
+                        handleUpdateStatus(selectedIntake.intakeId, modalStatus, modalStatusNote)
+                      }
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>
+                        {updatingStatusId === selectedIntake.intakeId
+                          ? "Saving Status..."
+                          : "Save Status"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {selectedIntake.workflowStatusUpdatedAt && (
+                  <p className="text-[11px] text-slate-600">
+                    Last status update:{" "}
+                    <strong>{getStatusMeta(selectedIntake.workflowStatus).label}</strong> by{" "}
+                    <strong>{selectedIntake.workflowStatusUpdatedBy || "Staff"}</strong> on{" "}
+                    {new Date(selectedIntake.workflowStatusUpdatedAt).toLocaleString("en-GB", {
+                      timeZone: "Africa/Lagos",
+                    })}{" "}
+                    WAT
+                  </p>
+                )}
+
+                {selectedIntake.workflowStatusHistory &&
+                  selectedIntake.workflowStatusHistory.length > 0 && (
+                    <div className="pt-2 border-t border-blue-200/70 space-y-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        Status History
+                      </span>
+                      <div className="max-h-24 overflow-y-auto space-y-1">
+                        {[...selectedIntake.workflowStatusHistory].reverse().map((h, idx) => (
+                          <div
+                            key={idx}
+                            className="text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2 bg-white/80 px-2.5 py-1 rounded-lg border border-blue-100"
+                          >
+                            <span>
+                              <strong>{getStatusMeta(h.status).label}</strong>
+                              {h.note ? ` — ${h.note}` : ""} ({h.updatedBy})
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              {new Date(h.updatedAt).toLocaleString("en-GB", {
+                                timeZone: "Africa/Lagos",
+                              })}{" "}
+                              WAT
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {/* Inline Edit Form (when Edit File is active) */}
+                {isEditingFile && (
+                  <div className="pt-3 mt-2 border-t border-blue-200 space-y-3 bg-white p-4 rounded-xl border">
+                    <h5 className="font-extrabold text-xs text-ridoh-navy uppercase tracking-wider">
+                      Edit Assessment File Fields
+                    </h5>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Child / Patient Full Name
+                        </span>
+                        <input
+                          value={editForm.childFullName || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, childFullName: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Age
+                        </span>
+                        <input
+                          value={editForm.currentAge || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, currentAge: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Parent / Guardian Name
+                        </span>
+                        <input
+                          value={editForm.parentFullName || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, parentFullName: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Relationship
+                        </span>
+                        <input
+                          value={editForm.relationshipToChild || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, relationshipToChild: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          WhatsApp Number
+                        </span>
+                        <input
+                          value={editForm.whatsappNumber || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, whatsappNumber: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Email Address
+                        </span>
+                        <input
+                          value={editForm.emailAddress || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, emailAddress: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Programme
+                        </span>
+                        <select
+                          value={editForm.selectedProgram || "Premium Personalized Autism Care Program"}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, selectedProgram: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white"
+                        >
+                          <option value="Premium Personalized Autism Care Program">
+                            Premium Personalized Autism Care Program
+                          </option>
+                          <option value="Core Holistic Program">Core Holistic Program</option>
+                        </select>
+                      </label>
+                      <label className="space-y-1">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Preferred Consultation
+                        </span>
+                        <input
+                          value={editForm.preferredConsultation || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, preferredConsultation: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Current Medications / Supplements
+                        </span>
+                        <textarea
+                          rows={2}
+                          value={editForm.currentMedications || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, currentMedications: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          Allergies / Sensitivities
+                        </span>
+                        <textarea
+                          rows={2}
+                          value={editForm.allergies || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, allergies: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                      <label className="space-y-1 sm:col-span-2">
+                        <span className="font-bold text-[11px] text-slate-600 block">
+                          3-Month Care Goals / Notes
+                        </span>
+                        <textarea
+                          rows={2}
+                          value={editForm.goals3Months || ""}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, goals3Months: e.target.value })
+                          }
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingFile(false)}
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionLoading === "edit"}
+                        onClick={handleSaveEdit}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-ridoh-navy hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>{actionLoading === "edit" ? "Saving..." : "Save File Changes"}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
               
               {/* SECTION 1 */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
@@ -1354,7 +2246,7 @@ export default function StaffPortalPage() {
               {/* Token Access Controls (Staff Admin) */}
               <div className="p-4 rounded-2xl bg-slate-100/80 border border-slate-300 space-y-3">
                 <h4 className="font-bold text-xs uppercase tracking-wider text-slate-700 flex items-center justify-between">
-                  <span>Parent Download Token Governance (NDPA Security)</span>
+                  <span>Parent Download Token Governance &amp; Access Controls</span>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                       selectedIntake.tokenRevoked

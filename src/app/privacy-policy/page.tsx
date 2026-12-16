@@ -37,7 +37,7 @@ export default function PrivacyPolicyPage() {
             <div className="border-b border-slate-200 pb-6 space-y-3">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold uppercase tracking-wider">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>NDPA 2023 &amp; Patient Confidentiality Notice</span>
+                <span>Patient Confidentiality &amp; Data Protection Notice</span>
               </div>
               <h1 className="text-2xl sm:text-4xl font-extrabold text-ridoh-navy tracking-tight">
                 Privacy Policy
@@ -55,7 +55,7 @@ export default function PrivacyPolicyPage() {
                   1. Who We Are &amp; Contact Information
                 </h2>
                 <p>
-                  {OFFICIAL_CLINIC_NAME} (&ldquo;RIDOH&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo;) is committed to protecting the confidentiality, integrity, and privacy of every patient, parent, guardian, and website visitor in accordance with the <strong>Nigeria Data Protection Act (NDPA 2023)</strong>.
+                  {OFFICIAL_CLINIC_NAME} (&ldquo;RIDOH&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo;) is committed to protecting the confidentiality, integrity, and privacy of every patient, parent, guardian, and website visitor, with data handling practices aligned with <strong>Nigeria Data Protection Act (NDPA 2023)</strong> principles (subject to ongoing formal compliance review).
                 </p>
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm space-y-1">
                   <p className="font-bold text-ridoh-navy">{OFFICIAL_CLINIC_NAME}</p>

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { google } from "googleapis";
 import {
   isSupabaseConfigured,
+  isLocalIsolationActive,
   getEmailDeliveryRecordFromSupabase,
   upsertEmailDeliveryRecordInSupabase,
 } from "./supabase-storage";
@@ -259,7 +260,7 @@ export function buildPrivacySafeEmailContent(payload: IntakeNotificationPayload)
     payload.siteOrigin ||
     process.env.NEXT_PUBLIC_SITE_URL ||
     process.env.URL ||
-    "https://ridoh-customer-site.netlify.app"
+    "https://ridohhealthcare.com.ng"
   ).replace(/\/+$/, "");
 
   const staffPortalLink = `${baseUrl}/staff?ref=${encodeURIComponent(safeRef)}`;
@@ -287,7 +288,7 @@ export function buildPrivacySafeEmailContent(payload: IntakeNotificationPayload)
     `Submission Date:      ${safeDate}`,
     `${destinationLabel}: ${destinationLink}`,
     "",
-    "CONFIDENTIALITY & NDPA COMPLIANCE:",
+    "CONFIDENTIALITY & PRIVACY NOTICE:",
     "This alert contains no patient-identifying information or clinical details.",
     isGeneralEnquiry
       ? "Authorised coordinators must open the restricted RIDOH Enquiry Spreadsheet to review scheduling details."
@@ -591,6 +592,14 @@ async function deliverTrackedEmailWithRetry(params: {
   submissionDate: string;
   destinationLink?: string;
 }): Promise<EmailNotificationResult> {
+  if (isLocalIsolationActive()) {
+    return {
+      sent: false,
+      reason: "BLOCKED_IN_LOCAL_TEST_MODE",
+      persistedInDatabase: false,
+    };
+  }
+
   const existing = await getPersistentDeliveryState(params.reference, params.direction);
 
   if (existing) {

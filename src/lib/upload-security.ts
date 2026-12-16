@@ -107,7 +107,7 @@ const FORBIDDEN_EXTENSIONS = new Set([
   ".cgi",
 ]);
 
-// Dangerous executable signatures or embedded script markers to inspect inside document headers
+// Dangerous executable signatures or embedded script markers to inspect inside uploads
 const EMBEDDED_THREAT_PATTERNS = [
   Buffer.from("<?php", "ascii"),
   Buffer.from("<script", "ascii"),
@@ -117,6 +117,10 @@ const EMBEDDED_THREAT_PATTERNS = [
   Buffer.from("/bin/sh", "ascii"),
   Buffer.from("cmd.exe", "ascii"),
 ];
+
+// Active-content PDF object markers that can trigger scripts, launches, or embedded payloads
+const PDF_ACTIVE_THREAT_REGEX =
+  /\/(?:JavaScript|JS(?=[\s(/<\[])|Launch(?=[\s(/<\[])|SubmitForm(?=[\s(/<\[])|RichMedia(?=[\s(/<\[])|EmbeddedFile(?=[\s(/<\[]))/i;
 
 // Serverless request payload constraints (Netlify Functions have a 6MB execution payload limit)
 export const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4MB per file
@@ -143,7 +147,7 @@ export function validateUploadedFile(
   if (buffer.length > MAX_FILE_SIZE) {
     return {
       valid: false,
-      error: `File exceeds maximum allowed size of 10MB (${(
+      error: `File exceeds maximum allowed size of 4MB (${(
         buffer.length /
         (1024 * 1024)
       ).toFixed(1)}MB).`,
@@ -195,16 +199,21 @@ export function validateUploadedFile(
     };
   }
 
-  // 8. Deep inspection for embedded script threats in header/trailer
-  // Inspect first 2048 bytes for embedded script markers
-  const headerSample = buffer.subarray(0, Math.min(buffer.length, 2048));
+  // 8. Full-buffer inspection for embedded scripts and PDF active-content threats
   for (const pattern of EMBEDDED_THREAT_PATTERNS) {
-    if (headerSample.includes(pattern)) {
+    if (buffer.includes(pattern)) {
       return {
         valid: false,
         error: "File rejected: Embedded script or dangerous executable pattern detected.",
       };
     }
+  }
+
+  if (ext === ".pdf" && PDF_ACTIVE_THREAT_REGEX.test(buffer.toString("latin1"))) {
+    return {
+      valid: false,
+      error: "File rejected: Active PDF JavaScript or executable action detected.",
+    };
   }
 
   // 9. Sanitize original filename (for display metadata only)

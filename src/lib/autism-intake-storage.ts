@@ -6,6 +6,7 @@ import { getStore } from "@netlify/blobs";
 import { AutismIntakeData } from "./autism-intake-types";
 import {
   isSupabaseConfigured,
+  isLocalIsolationActive,
   saveRecordToSupabase,
   getRecordFromSupabase,
   listRecordsFromSupabase,
@@ -38,6 +39,10 @@ export function getStaffSecret(): string | null {
  * or verifies dynamic store initialization.
  */
 export function isNetlifyBlobsActive(): boolean {
+  if (isLocalIsolationActive()) {
+    return false;
+  }
+
   // 1. Explicit credentials configured (via Netlify UI or env vars)
   const siteID = process.env.NETLIFY_SITE_ID || process.env.SITE_ID;
   const token = process.env.NETLIFY_AUTH_TOKEN || process.env.NETLIFY_API_TOKEN;
@@ -80,9 +85,20 @@ function isProduction(): boolean {
 }
 
 // Local storage directory fallback (ONLY permitted in development or automated tests)
-function getLocalFallbackDir(): string {
-  const custom = process.env.INTAKE_STORAGE_DIR;
+function getLocalStorageRoot(): string {
+  const custom = process.env.INTAKE_STORAGE_DIR?.trim();
   if (custom) return custom;
+
+  // When running in isolated local CRM test mode, keep intakes strictly inside the isolated test folder
+  // so legacy local dev files in website/storage/intakes are never mixed in.
+  const isolatedCrmDir = process.env.RIDOH_CRM_LOCAL_STORE_DIR?.trim();
+  if (isLocalIsolationActive() && isolatedCrmDir) {
+    const isolatedIntakes = path.join(isolatedCrmDir, "intakes");
+    if (!fs.existsSync(isolatedIntakes)) {
+      fs.mkdirSync(isolatedIntakes, { recursive: true });
+    }
+    return isolatedIntakes;
+  }
 
   const projectDir = path.join(process.cwd(), "storage", "intakes");
   try {
@@ -98,8 +114,6 @@ function getLocalFallbackDir(): string {
     return tmpDir;
   }
 }
-
-const LOCAL_STORAGE_ROOT = getLocalFallbackDir();
 
 /**
  * Gets the persistent Netlify Blobs store.
@@ -230,6 +244,32 @@ export function sanitizeIntakeId(intakeId: string): string {
 // Default parent download token expiry: 7 days
 export const DEFAULT_PARENT_TOKEN_EXPIRY_DAYS = 7;
 
+export type AssessmentWorkflowStatus =
+  | "ASSESSMENT_REPORT_SUBMITTED"
+  | "UNDER_CLINICAL_REVIEW"
+  | "CARE_BOOKED"
+  | "MEDICATION_PROTOCOL_SENT"
+  | "FOLLOW_UP_IN_PROGRESS"
+  | "COMPLETED"
+  | "ARCHIVED";
+
+export const VALID_ASSESSMENT_WORKFLOW_STATUSES: AssessmentWorkflowStatus[] = [
+  "ASSESSMENT_REPORT_SUBMITTED",
+  "UNDER_CLINICAL_REVIEW",
+  "CARE_BOOKED",
+  "MEDICATION_PROTOCOL_SENT",
+  "FOLLOW_UP_IN_PROGRESS",
+  "COMPLETED",
+  "ARCHIVED",
+];
+
+export interface AssessmentWorkflowHistoryEntry {
+  status: AssessmentWorkflowStatus;
+  note?: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
 export interface StoredIntakeRecord {
   intakeId: string;
   token: string;
@@ -238,6 +278,13 @@ export interface StoredIntakeRecord {
   revoked?: boolean;
   revokedAt?: string;
   revocationReason?: string;
+  workflowStatus?: AssessmentWorkflowStatus;
+  workflowStatusNote?: string;
+  workflowStatusUpdatedAt?: string;
+  workflowStatusUpdatedBy?: string;
+  workflowStatusHistory?: AssessmentWorkflowHistoryEntry[];
+  lastEditedAt?: string;
+  lastEditedBy?: string;
   data: AutismIntakeData;
 }
 
@@ -250,7 +297,7 @@ export async function saveIntakeRecord(
   data: AutismIntakeData,
   token: string,
   expiryDays: number = DEFAULT_PARENT_TOKEN_EXPIRY_DAYS
-): Promise<void> {
+): Promise<"supabase" | "blobs" | "local"> {
   const cleanId = sanitizeIntakeId(intakeId);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + expiryDays * 24 * 60 * 60 * 1000).toISOString();
@@ -270,7 +317,7 @@ export async function saveIntakeRecord(
   if (isSupabaseConfigured()) {
     try {
       await saveRecordToSupabase(metadata);
-      return;
+      return "supabase";
     } catch (err: any) {
       console.error("[Storage] Authoritative Supabase write failed:", err?.message || err);
       throw new Error(`Authoritative Supabase storage write failed: ${err?.message || "Supabase error"}`);
@@ -282,7 +329,7 @@ export async function saveIntakeRecord(
     try {
       const store = getBlobsStore();
       await store.setJSON(`intakes/${cleanId}/data.json`, metadata);
-      return;
+      return "blobs";
     } catch (err: any) {
       console.error("[Storage] Netlify Blobs write failed:", err?.message || err);
       throw new Error(`Persistent storage write failed: ${err?.message || "Netlify Blobs error"}`);
@@ -297,12 +344,13 @@ export async function saveIntakeRecord(
   }
 
   // Local filesystem (Development/Test only)
-  const intakeDir = path.join(LOCAL_STORAGE_ROOT, cleanId);
+  const intakeDir = path.join(getLocalStorageRoot(), cleanId);
   if (!fs.existsSync(intakeDir)) {
     fs.mkdirSync(intakeDir, { recursive: true });
   }
   const metaPath = path.join(intakeDir, "data.json");
   fs.writeFileSync(metaPath, JSON.stringify(metadata, null, 2), "utf8");
+  return "local";
 }
 
 export async function getIntakeRecord(
@@ -332,7 +380,7 @@ export async function getIntakeRecord(
   }
 
   // 3. Local filesystem (Development/Test only)
-  const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
+  const metaPath = path.join(getLocalStorageRoot(), cleanId, "data.json");
   if (!fs.existsSync(metaPath)) return null;
 
   try {
@@ -393,7 +441,7 @@ export async function saveIntakeFile(
   }
 
   // Local filesystem (Development/Test only)
-  const intakeDir = path.join(LOCAL_STORAGE_ROOT, cleanId);
+  const intakeDir = path.join(getLocalStorageRoot(), cleanId);
   if (!fs.existsSync(intakeDir)) {
     fs.mkdirSync(intakeDir, { recursive: true });
   }
@@ -441,7 +489,7 @@ export async function getIntakeFile(
   }
 
   // 3. Local filesystem (Development/Test only)
-  const filePath = path.join(LOCAL_STORAGE_ROOT, cleanId, safeName);
+  const filePath = path.join(getLocalStorageRoot(), cleanId, safeName);
   if (!fs.existsSync(filePath)) return null;
 
   try {
@@ -481,6 +529,10 @@ export async function listIntakesForStaff(): Promise<
     selectedProgram?: string;
     attachmentsCount?: number;
     storageSource?: string;
+    workflowStatus?: AssessmentWorkflowStatus;
+    workflowStatusNote?: string;
+    workflowStatusUpdatedAt?: string;
+    workflowStatusUpdatedBy?: string;
   }>
 > {
   const mergedMap = new Map<string, any>();
@@ -522,6 +574,10 @@ export async function listIntakesForStaff(): Promise<
             selectedProgram: record.data.selectedProgram || "Premium Personalized Autism Care Program",
             attachmentsCount: record.data.attachmentsList?.length || 0,
             storageSource: "netlify-blobs",
+            workflowStatus: record.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED",
+            workflowStatusNote: record.workflowStatusNote,
+            workflowStatusUpdatedAt: record.workflowStatusUpdatedAt,
+            workflowStatusUpdatedBy: record.workflowStatusUpdatedBy,
           });
         }
       }
@@ -531,8 +587,8 @@ export async function listIntakesForStaff(): Promise<
   }
 
   // 3. Local filesystem (Development/Test only)
-  if (!isProduction() && fs.existsSync(LOCAL_STORAGE_ROOT)) {
-    const dirs = fs.readdirSync(LOCAL_STORAGE_ROOT);
+  if (!isProduction() && fs.existsSync(getLocalStorageRoot())) {
+    const dirs = fs.readdirSync(getLocalStorageRoot());
     for (const dir of dirs) {
       if (!mergedMap.has(dir)) {
         const record = await getIntakeRecord(dir);
@@ -551,6 +607,10 @@ export async function listIntakesForStaff(): Promise<
             selectedProgram: record.data.selectedProgram || "Premium Personalized Autism Care Program",
             attachmentsCount: record.data.attachmentsList?.length || 0,
             storageSource: "local",
+            workflowStatus: record.workflowStatus || "ASSESSMENT_REPORT_SUBMITTED",
+            workflowStatusNote: record.workflowStatusNote,
+            workflowStatusUpdatedAt: record.workflowStatusUpdatedAt,
+            workflowStatusUpdatedBy: record.workflowStatusUpdatedBy,
           });
         }
       }
@@ -711,7 +771,7 @@ export async function revokeDownloadToken(
     const store = getBlobsStore();
     await store.setJSON(`intakes/${cleanId}/data.json`, record);
   } else {
-    const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
+    const metaPath = path.join(getLocalStorageRoot(), cleanId, "data.json");
     if (fs.existsSync(path.dirname(metaPath))) {
       fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
     }
@@ -750,7 +810,7 @@ export async function rotateDownloadToken(
     const store = getBlobsStore();
     await store.setJSON(`intakes/${cleanId}/data.json`, record);
   } else {
-    const metaPath = path.join(LOCAL_STORAGE_ROOT, cleanId, "data.json");
+    const metaPath = path.join(getLocalStorageRoot(), cleanId, "data.json");
     if (fs.existsSync(path.dirname(metaPath))) {
       fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
     }
@@ -761,6 +821,109 @@ export async function rotateDownloadToken(
     newToken,
     expiresAt,
     message: `Token for ${cleanId} rotated successfully. Valid until ${new Date(expiresAt).toLocaleDateString()}.`,
+  };
+}
+
+/**
+ * Updates the workflow status of an assessment record (e.g., Assessment Report Submitted,
+ * Care Booked, Medication Protocol Sent) with an audit history entry.
+ */
+export async function updateIntakeWorkflowStatus(
+  intakeId: string,
+  status: AssessmentWorkflowStatus,
+  note: string | undefined,
+  actorName: string
+): Promise<{ success: boolean; record?: StoredIntakeRecord; message: string }> {
+  if (!VALID_ASSESSMENT_WORKFLOW_STATUSES.includes(status)) {
+    return { success: false, message: `Invalid assessment status '${status}'.` };
+  }
+
+  const cleanId = sanitizeIntakeId(intakeId);
+  const record = await getIntakeRecord(cleanId);
+  if (!record) {
+    return { success: false, message: "Intake record not found." };
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanNote = typeof note === "string" ? note.trim().slice(0, 500) : undefined;
+
+  record.workflowStatus = status;
+  record.workflowStatusNote = cleanNote || undefined;
+  record.workflowStatusUpdatedAt = nowIso;
+  record.workflowStatusUpdatedBy = actorName || "Authorized Staff";
+  record.workflowStatusHistory = [
+    ...(record.workflowStatusHistory || []),
+    {
+      status,
+      note: cleanNote || undefined,
+      updatedBy: actorName || "Authorized Staff",
+      updatedAt: nowIso,
+    },
+  ];
+
+  if (isSupabaseConfigured()) {
+    await saveRecordToSupabase(record);
+  } else if (isNetlifyBlobsActive()) {
+    const store = getBlobsStore();
+    await store.setJSON(`intakes/${cleanId}/data.json`, record);
+  } else {
+    const metaPath = path.join(getLocalStorageRoot(), cleanId, "data.json");
+    if (fs.existsSync(path.dirname(metaPath))) {
+      fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
+    }
+  }
+
+  return {
+    success: true,
+    record,
+    message: `Status updated for ${cleanId}.`,
+  };
+}
+
+/**
+ * Safely edits mutable fields on an existing clinical assessment record while
+ * preserving intakeId, download token, timestamps, and attachment metadata.
+ */
+export async function updateIntakeRecordData(
+  intakeId: string,
+  patch: Partial<AutismIntakeData>,
+  actorName: string
+): Promise<{ success: boolean; record?: StoredIntakeRecord; message: string }> {
+  const cleanId = sanitizeIntakeId(intakeId);
+  const record = await getIntakeRecord(cleanId);
+  if (!record) {
+    return { success: false, message: "Intake record not found." };
+  }
+
+  // Strip immutable/system-managed keys from patch
+  const safePatch: Record<string, unknown> = { ...patch };
+  delete safePatch.attachmentsList;
+  delete safePatch.termsAcknowledged;
+
+  const nowIso = new Date().toISOString();
+  record.data = {
+    ...record.data,
+    ...(safePatch as Partial<AutismIntakeData>),
+  };
+  record.lastEditedAt = nowIso;
+  record.lastEditedBy = actorName || "Authorized Staff";
+
+  if (isSupabaseConfigured()) {
+    await saveRecordToSupabase(record);
+  } else if (isNetlifyBlobsActive()) {
+    const store = getBlobsStore();
+    await store.setJSON(`intakes/${cleanId}/data.json`, record);
+  } else {
+    const metaPath = path.join(getLocalStorageRoot(), cleanId, "data.json");
+    if (fs.existsSync(path.dirname(metaPath))) {
+      fs.writeFileSync(metaPath, JSON.stringify(record, null, 2), "utf8");
+    }
+  }
+
+  return {
+    success: true,
+    record,
+    message: `Assessment file ${cleanId} updated successfully.`,
   };
 }
 
@@ -796,7 +959,7 @@ export async function deleteIntakeRecord(
   }
 
   // Local filesystem
-  const intakeDir = path.join(LOCAL_STORAGE_ROOT, cleanId);
+  const intakeDir = path.join(getLocalStorageRoot(), cleanId);
   if (fs.existsSync(intakeDir)) {
     fs.rmSync(intakeDir, { recursive: true, force: true });
     deleted = true;
@@ -853,7 +1016,7 @@ export async function logAuditAccess(event: {
   }
 
   try {
-    const auditDir = path.join(LOCAL_STORAGE_ROOT, "..", "audit-logs");
+    const auditDir = path.join(getLocalStorageRoot(), "..", "audit-logs");
     if (!fs.existsSync(auditDir)) {
       fs.mkdirSync(auditDir, { recursive: true });
     }

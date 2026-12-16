@@ -9,10 +9,13 @@ import {
   DEFAULT_PARENT_TOKEN_EXPIRY_DAYS,
 } from "@/lib/autism-intake-storage";
 import { validateUploadedFile, MAX_BATCH_SIZE } from "@/lib/upload-security";
+import { createPilotCase, isAssessmentPilotEnabled } from "@/lib/assessment-pilot";
+import { savePilotCase } from "@/lib/assessment-pilot-storage";
 import {
   sendIntakeNotificationEmail,
   sendCustomerAcknowledgementEmail,
 } from "@/lib/email-notifications";
+import { onboardSubmittedAssessmentToCrm } from "@/lib/crm-automation-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +30,13 @@ export async function POST(req: NextRequest) {
       savedName: string;
       size: number;
       mimeType: string;
+    }[] = [];
+    const validatedFilesToPersist: {
+      originalName: string;
+      safeStorageName: string;
+      fileBuffer: Buffer;
+      detectedType: string;
+      size: number;
     }[] = [];
 
     const intakeId = generateIntakeReference();
@@ -52,7 +62,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      // Handle attached files with deep binary inspection
+      // Validate attached files in memory before persisting anything (avoids orphaned uploads)
       const files = formData.getAll("files") as File[];
       let totalBatchSize = 0;
 
@@ -63,7 +73,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json(
               {
                 success: false,
-                message: "Total upload batch size exceeds the 30MB limit.",
+                message: "Total upload batch size exceeds the 4.5MB limit.",
                 code: "BATCH_TOO_LARGE",
               },
               { status: 400 }
@@ -73,7 +83,7 @@ export async function POST(req: NextRequest) {
           const arrayBuffer = await file.arrayBuffer();
           const fileBuffer = Buffer.from(arrayBuffer);
 
-          // Deep binary validation (magic numbers, extension, safe name, embedded script scans)
+          // Deep binary validation (magic numbers, extension, safe name, embedded script/PDF active-content scans)
           const validation = validateUploadedFile(file.name, fileBuffer);
           if (!validation.valid) {
             return NextResponse.json(
@@ -86,19 +96,12 @@ export async function POST(req: NextRequest) {
             );
           }
 
-          // Save to persistent storage (throws on failure)
-          await saveIntakeFile(
-            intakeId,
-            validation.safeStorageName!,
-            fileBuffer,
-            validation.detectedType!
-          );
-
-          uploadedAttachments.push({
+          validatedFilesToPersist.push({
             originalName: validation.sanitizedOriginalName!,
-            savedName: validation.safeStorageName!,
+            safeStorageName: validation.safeStorageName!,
+            fileBuffer,
+            detectedType: validation.detectedType!,
             size: file.size,
-            mimeType: validation.detectedType!,
           });
         }
       }
@@ -175,6 +178,23 @@ export async function POST(req: NextRequest) {
       data.whatsappNumber = `+234 ${phoneDigits.slice(0, 3)} ${phoneDigits.slice(3, 6)} ${phoneDigits.slice(6)}`;
     }
 
+    // Persist validated attachments ONLY after all mandatory intake fields pass validation
+    for (const item of validatedFilesToPersist) {
+      await saveIntakeFile(
+        intakeId,
+        item.safeStorageName,
+        item.fileBuffer,
+        item.detectedType
+      );
+
+      uploadedAttachments.push({
+        originalName: item.originalName,
+        savedName: item.safeStorageName,
+        size: item.size,
+        mimeType: item.detectedType,
+      });
+    }
+
     // Attach system metadata
     data.emailAddress = rawEmail;
     data.intakeId = intakeId;
@@ -186,7 +206,19 @@ export async function POST(req: NextRequest) {
 
     // 1. Save structured metadata record in authoritative persistent storage (Supabase)
     // Lightweight PDFs are generated on demand when authorised staff clicks Download PDF.
-    await saveIntakeRecord(intakeId, data, downloadToken, DEFAULT_PARENT_TOKEN_EXPIRY_DAYS);
+    const storageTarget = await saveIntakeRecord(intakeId, data, downloadToken, DEFAULT_PARENT_TOKEN_EXPIRY_DAYS);
+
+    if (
+      storageTarget === "local" &&
+      rawEmail === "assessment-pilot@example.invalid" &&
+      isAssessmentPilotEnabled(process.env.NODE_ENV, process.env.RIDOH_ASSESSMENT_PILOT)
+    ) {
+      try {
+        await savePilotCase(process.env.RIDOH_ASSESSMENT_PILOT_DIR, createPilotCase(intakeId));
+      } catch {
+        console.error("[Assessment Pilot] Unable to write local pilot artifacts.");
+      }
+    }
 
     // 2. Audit log submission
     await logAuditAccess({
@@ -195,6 +227,12 @@ export async function POST(req: NextRequest) {
       actor: "PARENT",
       status: "SUCCESS",
       clientIp,
+    });
+
+    // 2b. Automatically onboard patient journey & create pending consultation slot
+    //     for Admin Staff to set final date/time and confirm (non-blocking)
+    await onboardSubmittedAssessmentToCrm(intakeId, data).catch((err) => {
+      console.error("[CRM Onboarding] Non-blocking auto-consultation error:", err?.message || err);
     });
 
     // 3. Send two-way privacy-safe Gmail notifications AFTER submission is securely saved:

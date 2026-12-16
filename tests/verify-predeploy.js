@@ -80,8 +80,7 @@ async function runConsolidatedVerification() {
     intakeStorageSrc.indexOf("export async function getIntakeRecord")
   );
   assert(
-    saveRecordBlock.includes("await saveRecordToSupabase(metadata);\n      return;") ||
-      saveRecordBlock.includes("await saveRecordToSupabase(metadata);\r\n      return;"),
+    /await saveRecordToSupabase\(metadata\);\s*return(?:\s+"supabase")?;/.test(saveRecordBlock),
     "saveIntakeRecord must return immediately after authoritative Supabase write (no Netlify Blobs dual-write)"
   );
   assert(
@@ -119,12 +118,14 @@ async function runConsolidatedVerification() {
     "utf8"
   );
 
-  // 2a. Verify A:R range
+  // 2a. Verify A:R range & RAW valueInputOption (prevents +234 #ERROR! & formula injection)
   assert(
-    googleSheetsSrc.includes("range: `${sheetName}!A:R`"),
-    "Google Sheets append must use exact range ${sheetName}!A:R"
+    googleSheetsSrc.includes("range: `${sheetName}!A:R`") &&
+      googleSheetsSrc.includes('valueInputOption: "RAW"') &&
+      !googleSheetsSrc.includes('valueInputOption: "USER_ENTERED"'),
+    'Google Sheets append must use ${sheetName}!A:R with valueInputOption: "RAW"'
   );
-  console.log("  ✓ Google Sheets append range verified: ${sheetName}!A:R (18 columns)");
+  console.log('  ✓ Google Sheets append range (${sheetName}!A:R) & RAW input protection verified');
 
   // 2b. Verify free-text clinical concerns (concernsSummary) are never sent to Google Sheets
   assert(
@@ -282,8 +283,46 @@ async function runConsolidatedVerification() {
       staffRouteSrc.includes('sameSite: "lax"'),
     "Staff session cookie must enforce httpOnly and sameSite protections"
   );
+  const uploadSecSrc = fs.readFileSync(
+    path.join(websiteRoot, "src/lib/upload-security.ts"),
+    "utf8"
+  );
+  const autismRouteSrcForOrder = fs.readFileSync(
+    path.join(websiteRoot, "src/app/api/intake/autism/route.ts"),
+    "utf8"
+  );
+  assert(
+    uploadSecSrc.includes("PDF_ACTIVE_THREAT_REGEX") &&
+      uploadSecSrc.includes("JavaScript") &&
+      autismRouteSrcForOrder.indexOf("Object.keys(errors).length > 0") <
+        autismRouteSrcForOrder.indexOf("await saveIntakeFile("),
+    "Upload scanner must block PDF active JavaScript/actions and route must persist uploads only after field validation"
+  );
+
+  // Transpile real upload-security.ts to verify malicious PDF rejection & clean PDF acceptance at runtime
+  const tsCompiler = require(path.join(websiteRoot, "node_modules/typescript"));
+  const uploadSecJs = tsCompiler.transpileModule(uploadSecSrc, {
+    compilerOptions: {
+      module: tsCompiler.ModuleKind.CommonJS,
+      target: tsCompiler.ScriptTarget.ES2020,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const uploadMod = new module.constructor("upload-security.js");
+  uploadMod._compile(uploadSecJs, path.join(websiteRoot, "src/lib/upload-security.js"));
+
+  const cleanPdfBuf = Buffer.from(
+    "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R >> endobj\n%%EOF"
+  );
+  const maliciousJsPdfBuf = Buffer.from(
+    "%PDF-1.4\n1 0 obj << /Type /Catalog /OpenAction << /S /JavaScript /JS (app.alert('xss')) >> >> endobj\n%%EOF"
+  );
+  assert.strictEqual(uploadMod.exports.validateUploadedFile("clean-report.pdf", cleanPdfBuf).valid, true);
+  assert.strictEqual(uploadMod.exports.validateUploadedFile("malicious-test.pdf", maliciousJsPdfBuf).valid, false);
+
   console.log("  ✓ Brute-force login rate limiting (5 attempts / 15-min lockout, HTTP 429) verified");
   console.log("  ✓ HTTP-only HMAC session cookies, 15-min HMAC download tickets & NDPA audit logging verified");
+  console.log("  ✓ Upload scanner verified (blocks PDF /JavaScript & active actions; prevents orphan uploads)");
 
   // -------------------------------------------------------------------------
   // [Pillar 5] Synthetic Patient Submissions & On-Demand Lightweight PDF Downloads

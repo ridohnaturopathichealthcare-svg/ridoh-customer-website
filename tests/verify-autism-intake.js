@@ -156,11 +156,18 @@ function validateTestUpload(fileName, buffer) {
   if (buffer.length < sig.minBytes) return { valid: false, error: "Truncated file" };
   if (!sig.verify(buffer)) return { valid: false, error: "Failed magic bytes" };
 
-  const headerSample = buffer.subarray(0, Math.min(buffer.length, 2048));
   for (const pattern of EMBEDDED_THREAT_PATTERNS) {
-    if (headerSample.includes(pattern)) {
+    if (buffer.includes(pattern)) {
       return { valid: false, error: "Embedded script threat detected" };
     }
+  }
+  if (
+    ext === ".pdf" &&
+    /\/(?:JavaScript|JS(?=[\s(/<\[])|Launch(?=[\s(/<\[])|SubmitForm(?=[\s(/<\[])|RichMedia(?=[\s(/<\[])|EmbeddedFile(?=[\s(/<\[]))/i.test(
+      buffer.toString("latin1")
+    )
+  ) {
+    return { valid: false, error: "Active PDF JavaScript or executable action detected" };
   }
 
   return { valid: true };
@@ -177,6 +184,14 @@ const injectedPdf = Buffer.from("%PDF-1.4\n" + "A".repeat(50) + "\n<?php system(
 const resInjected = validateTestUpload("test.pdf", injectedPdf);
 assert.strictEqual(resInjected.valid, false);
 console.log(`  ✓ PDF with embedded script injection rejected: ${resInjected.error}`);
+
+// 3c. PDF active JavaScript / OpenAction / Launch payload
+const jsPdf = Buffer.from(
+  "%PDF-1.4\n1 0 obj << /Type /Catalog /OpenAction << /S /JavaScript /JS (app.alert('xss')) >> >> endobj\n%%EOF"
+);
+const resJsPdf = validateTestUpload("malicious-test.pdf", jsPdf);
+assert.strictEqual(resJsPdf.valid, false);
+console.log(`  ✓ PDF with /OpenAction /JavaScript rejected: ${resJsPdf.error}`);
 
 // 3c. Path traversal in filename
 const resTraversal = validateTestUpload("../../../etc/passwd.pdf", validPdf);

@@ -7,6 +7,11 @@ import {
   sanitizeIntakeId,
   logAuditAccess,
 } from "@/lib/autism-intake-storage";
+import {
+  resolveIndividualCrmActor,
+  verifyScopedDownloadTicket,
+} from "@/lib/crm-auth";
+import { getCrmUserById, listAppointments } from "@/lib/crm-storage";
 import { generateIntakePdf } from "@/lib/generate-intake-pdf";
 import { generateIntakeDocx } from "@/lib/generate-intake-docx";
 
@@ -47,8 +52,64 @@ export async function GET(req: NextRequest) {
 
     const sanitizedId = sanitizeIntakeId(id);
 
-    // Verify access permission (Parent Token, Staff Secret, HMAC Staff Ticket, or Staff Session Cookie)
-    const access = await verifyIntakeAccess(sanitizedId, token, staffTicket, sessionCookie);
+    // 1. Check role-bound, record-scoped HMAC ticket (rtkt_...) or individual CRM session first
+    let access: {
+      authorized: boolean;
+      role?: "STAFF" | "PARENT";
+      reason?: string;
+    } = { authorized: false };
+
+    if (staffTicket && staffTicket.startsWith("rtkt_")) {
+      const scoped = verifyScopedDownloadTicket(sanitizedId, staffTicket);
+      if (scoped.valid && scoped.actorUserId && scoped.role) {
+        const user = await getCrmUserById(scoped.actorUserId);
+        if (user && user.isActive && !user.revokedAt) {
+          if (scoped.role === "DOCTOR") {
+            const assignedApts = await listAppointments({
+              assignedDoctorId: user.userId,
+              customerReference: sanitizedId,
+            });
+            if (assignedApts.length > 0) {
+              access = { authorized: true, role: "STAFF" };
+            } else {
+              access = { authorized: false, reason: "UNASSIGNED_DOCTOR" };
+            }
+          } else if (scoped.role === "CLINICAL_COORDINATOR") {
+            access = { authorized: true, role: "STAFF" };
+          } else {
+            access = { authorized: false, reason: "FORBIDDEN_ROLE" };
+          }
+        } else {
+          access = { authorized: false, reason: "ACCOUNT_REVOKED" };
+        }
+      }
+    }
+
+    if (!access.authorized && !access.reason) {
+      const individual = await resolveIndividualCrmActor(req);
+      if (individual.actor) {
+        if (individual.actor.role === "DOCTOR") {
+          const assignedApts = await listAppointments({
+            assignedDoctorId: individual.actor.userId,
+            customerReference: sanitizedId,
+          });
+          if (assignedApts.length > 0) {
+            access = { authorized: true, role: "STAFF" };
+          } else {
+            access = { authorized: false, reason: "UNASSIGNED_DOCTOR" };
+          }
+        } else if (individual.actor.role === "CLINICAL_COORDINATOR") {
+          access = { authorized: true, role: "STAFF" };
+        } else {
+          access = { authorized: false, reason: "FORBIDDEN_ROLE" };
+        }
+      }
+    }
+
+    // 2. Fallback to existing Parent Token, Legacy Staff Secret, HMAC Staff Ticket, or Staff Session Cookie
+    if (!access.authorized && !access.reason) {
+      access = await verifyIntakeAccess(sanitizedId, token, staffTicket, sessionCookie);
+    }
 
     if (!access.authorized) {
       await logAuditAccess({
@@ -58,6 +119,23 @@ export async function GET(req: NextRequest) {
         status: "DENIED",
         clientIp,
       });
+
+      if (
+        access.reason === "UNASSIGNED_DOCTOR" ||
+        access.reason === "FORBIDDEN_ROLE" ||
+        access.reason === "ACCOUNT_REVOKED"
+      ) {
+        return new NextResponse(
+          "Forbidden: You do not have clinical authorization to download documents for this patient record.",
+          {
+            status: 403,
+            headers: {
+              "Content-Type": "text/plain",
+              "Referrer-Policy": "no-referrer",
+            },
+          }
+        );
+      }
 
       if (access.reason === "TOKEN_REVOKED") {
         return new NextResponse(
