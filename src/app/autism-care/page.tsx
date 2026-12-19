@@ -22,11 +22,11 @@ import Footer from "@/components/Footer";
 export const metadata: Metadata = {
   title: "Premium Personalized Autism Care Program | RIDOH Naturopathic Healthcare",
   description:
-    "Official digital clinical intake page for the RIDOH Premium Personalized Autism Care Program (Duration: 3 Months). Complete the 11-section parent and child intake form online.",
+    "Official digital clinical intake page for the RIDOH Premium Personalized Autism Care Program (Duration: 3 Months). Complete the quick 5-page parent and child clinical assessment online.",
   openGraph: {
     title: "Premium Personalized Autism Care Program (3 Months) | RIDOH",
     description:
-      "Complete the 11-section Parent & Child Comprehensive Intake Form online for the RIDOH Premium Personalized Autism Care Program.",
+      "Complete the quick 5-page Parent & Child Clinical Assessment Form online for the RIDOH Premium Personalized Autism Care Program.",
     type: "website",
   },
 };
@@ -65,7 +65,7 @@ export default function AutismCarePage() {
         programmeTitle="Premium Personalized Autism Care Program • 3 Months"
         shareText="RIDOH Premium Personalized Autism Care Program (3 Months) — Complete the digital Parent & Child Intake Form here:"
         formAnchor="#form-section"
-        ctaLabel="Start 11-Section Intake"
+        ctaLabel="Start 5-Page Assessment"
       />
 
       <main className="flex-grow">
@@ -98,7 +98,7 @@ export default function AutismCarePage() {
                 </h1>
 
                 <p className="text-sm sm:text-base text-slate-100 leading-relaxed">
-                  Dear Parent/Guardian, thank you for choosing RIDOH Naturopathic Healthcare. This dedicated page provides the programme overview and the official 11-section digital intake form to help our clinical team understand your child’s developmental, medical, nutritional, and family-support needs before consultation.
+                  Dear Parent/Guardian, thank you for choosing RIDOH Naturopathic Healthcare. This dedicated page provides the programme overview and our streamlined 5-page digital clinical assessment to help our clinical team review your child’s key developmental, medical, and care-priority needs before consultation.
                 </p>
 
                 {/* Key Programme Metrics Strip */}
@@ -160,7 +160,7 @@ export default function AutismCarePage() {
                     href="#form-section"
                     className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 shadow-lg transition-all"
                   >
-                    <span>Proceed Directly to 11-Section Intake Form</span>
+                    <span>Proceed Directly to 5-Page Assessment Form</span>
                     <ArrowDown className="w-4 h-4 text-slate-950" />
                   </a>
                   <ClinicalProtocolGuide

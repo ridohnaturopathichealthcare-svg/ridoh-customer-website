@@ -239,6 +239,8 @@ ALTER TABLE public.crm_users
   }'::jsonb;
 ALTER TABLE public.crm_users
   ADD COLUMN IF NOT EXISTS max_active_tasks INT NOT NULL DEFAULT 25;
+ALTER TABLE public.crm_users
+  ADD COLUMN IF NOT EXISTS personal_access_token_hash TEXT;
 
 -- ============================================================================
 -- 4. DURABLE AUTOMATION CONFIG, RULES, JOBS, REMINDERS & RATE LIMITS

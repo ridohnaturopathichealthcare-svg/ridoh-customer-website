@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   attachCrmSessionCookie,
+  authenticateByPersonalAccessToken,
   authenticateIndividualCrmUser,
   clearCrmSessionCookie,
   resolveIndividualCrmActor,
@@ -88,12 +89,18 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  if (action === "login") {
-    const result = await authenticateIndividualCrmUser({
-      email: String(body?.email || ""),
-      password: String(body?.password || ""),
-      clientIp,
-    });
+  if (action === "login" || action === "login_token") {
+    const result =
+      action === "login_token"
+        ? await authenticateByPersonalAccessToken({
+            accessCode: String(body?.accessCode || ""),
+            clientIp,
+          })
+        : await authenticateIndividualCrmUser({
+            email: String(body?.email || ""),
+            password: String(body?.password || ""),
+            clientIp,
+          });
 
     if (!result.success || !result.actor || !result.sessionToken) {
       return NextResponse.json(

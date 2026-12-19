@@ -4,8 +4,10 @@ import {
   createAppointment,
   createFollowUpTask,
   getAppointmentById,
+  listAppointments,
   listCrmUsers,
   listFollowUpTasks,
+  saveClinicalBriefDraft,
 } from "./crm-storage";
 import { CrmRole, formatLagosDateTime } from "./crm-types";
 import { sendCustomerAcknowledgementEmail } from "./email-notifications";
@@ -794,31 +796,54 @@ export async function onboardSubmittedAssessmentToCrm(
   patientId: string;
   journeyId: string;
   appointmentId: string | null;
+  briefId: string | null;
+  deduplicated: boolean;
 }> {
-  const { contact } = await createContact({
-    fullName: data.parentFullName || "Parent / Guardian",
-    phoneE164: data.whatsappNumber || null,
-    whatsappE164: data.whatsappNumber || null,
-    email: data.emailAddress || null,
-    contactType: "PARENT",
-  });
+  // Idempotency guard: if this intakeId was already onboarded (or partially onboarded before
+  // a transient failure), reuse existing contact/patient/appointment instead of duplicating!
+  const existingDir = await listUnifiedDirectory();
+  const existingIntakeLink = existingDir.recordLinks.find(
+    (l) => l.referenceType === "CLINICAL_INTAKE" && l.referenceId === intakeId
+  );
+  const existingAppointments = await listAppointments();
+  const existingApt = existingAppointments.find(
+    (a) => a.referenceType === "CLINICAL_INTAKE" && a.customerReference === intakeId
+  );
 
-  const { patient } = await createPatient({
-    fullName: data.childFullName || "Patient",
-    ageLabel: data.currentAge || null,
-    primaryContactId: contact.contactId,
-    relationship:
-      data.relationshipToChild?.toLowerCase() === "mother"
-        ? "MOTHER"
-        : data.relationshipToChild?.toLowerCase() === "father"
-        ? "FATHER"
-        : "GUARDIAN",
-    authorizedBy: "Assessment Submission",
-  });
+  let contactId = existingIntakeLink?.contactId || "";
+  let patientId = existingIntakeLink?.patientId || "";
+  let deduplicated = Boolean(existingIntakeLink && existingApt);
+
+  if (!contactId) {
+    const { contact } = await createContact({
+      fullName: data.parentFullName || "Parent / Guardian",
+      phoneE164: data.whatsappNumber || null,
+      whatsappE164: data.whatsappNumber || null,
+      email: data.emailAddress || null,
+      contactType: "PARENT",
+    });
+    contactId = contact.contactId;
+  }
+
+  if (!patientId) {
+    const { patient } = await createPatient({
+      fullName: data.childFullName || "Patient",
+      ageLabel: data.currentAge || null,
+      primaryContactId: contactId,
+      relationship:
+        data.relationshipToChild?.toLowerCase() === "mother"
+          ? "MOTHER"
+          : data.relationshipToChild?.toLowerCase() === "father"
+          ? "FATHER"
+          : "GUARDIAN",
+      authorizedBy: "Assessment Submission",
+    });
+    patientId = patient.patientId;
+  }
 
   await linkReferenceExplicitly({
-    patientId: patient.patientId,
-    contactId: contact.contactId,
+    patientId,
+    contactId,
     referenceType: "CLINICAL_INTAKE",
     referenceId: intakeId,
     linkedById: "system-automation",
@@ -830,82 +855,132 @@ export async function onboardSubmittedAssessmentToCrm(
     data.selectedProgram || "Premium Personalized Autism Care Program";
   const isCoreHolistic = programmeName.toLowerCase().includes("core holistic");
 
-  const journey = await createJourney({
-    patientId: patient.patientId,
-    contactId: contact.contactId,
-    servicePathway: isCoreHolistic ? "CORE_HOLISTIC" : "AUTISM_CARE",
-    programmeName,
-    autismPhase: isCoreHolistic ? "NONE" : "PHASE_1_FOUNDATION",
-    overallStage: "ASSESSMENT_RECEIVED",
-    assessmentStatus: "RECEIVED",
-  });
+  const existingJourneys = await (await import("./crm-journey-store")).listJourneys({ patientId });
+  const existingJourney = existingJourneys.find((j) => j.programmeName === programmeName);
+  const journey =
+    existingJourney ||
+    (await createJourney({
+      patientId,
+      contactId,
+      servicePathway: isCoreHolistic ? "CORE_HOLISTIC" : "AUTISM_CARE",
+      programmeName,
+      autismPhase: isCoreHolistic ? "NONE" : "PHASE_1_FOUNDATION",
+      overallStage: "ASSESSMENT_RECEIVED",
+      assessmentStatus: "RECEIVED",
+    }));
 
   // Automatically create a pending consultation slot for Admin to set exact date & time
-  let appointmentId: string | null = null;
-  const users = await listCrmUsers();
-  const leadDoctor =
-    users.find((u) => u.isActive && !u.revokedAt && u.role === "DOCTOR" && u.canApproveBriefs) ||
-    users.find((u) => u.isActive && !u.revokedAt && u.role === "DOCTOR");
+  let appointmentId: string | null = existingApt?.appointmentId || null;
+  if (!appointmentId) {
+    const users = await listCrmUsers();
+    const leadDoctor =
+      users.find((u) => u.isActive && !u.revokedAt && u.role === "DOCTOR" && u.canApproveBriefs) ||
+      users.find((u) => u.isActive && !u.revokedAt && u.role === "DOCTOR");
 
-  const defaultStartMs = Date.now() + 24 * 3600 * 1000;
-  const defaultStartUtc = new Date(defaultStartMs).toISOString();
-  const defaultEndUtc = new Date(defaultStartMs + 45 * 60 * 1000).toISOString();
+    const defaultStartMs = Date.now() + 24 * 3600 * 1000;
+    const defaultStartUtc = new Date(defaultStartMs).toISOString();
+    const defaultEndUtc = new Date(defaultStartMs + 45 * 60 * 1000).toISOString();
 
-  const createdApt = await createAppointment({
-    customerReference: intakeId,
-    referenceType: "CLINICAL_INTAKE",
-    patientName: data.childFullName || "Patient",
-    caregiverName: data.parentFullName || undefined,
-    caregiverRelationship: data.relationshipToChild || undefined,
-    contactPhone: data.whatsappNumber || "N/A",
-    contactWhatsapp: data.whatsappNumber || undefined,
-    contactEmail: data.emailAddress || undefined,
-    programme: programmeName,
-    consultationType:
-      data.preferredConsultation?.toLowerCase().includes("physical") ||
-      data.preferredConsultation?.toLowerCase().includes("clinic")
-        ? "Physical"
-        : "Online",
-    scheduledStartUtc: defaultStartUtc,
-    scheduledEndUtc: defaultEndUtc,
-    bookingStatus: "SCHEDULED", // Pending Admin confirmation of final date & time
-    assignedDoctorId: leadDoctor?.userId || "PENDING_DOCTOR_ASSIGNMENT",
-    assignedDoctorName: leadDoctor?.fullName || "Dr Ridoh (Pending Confirmation)",
-    actorId: "system-automation",
-    actorName: "RIDOH Assessment Onboarding",
-    actorRole: "SYSTEM_AUTOMATION",
-    note: "Auto-created on assessment submission — awaiting Admin to set final consultation date/time and confirm.",
-  });
+    const createdApt = await createAppointment({
+      customerReference: intakeId,
+      referenceType: "CLINICAL_INTAKE",
+      patientName: data.childFullName || "Patient",
+      caregiverName: data.parentFullName || undefined,
+      caregiverRelationship: data.relationshipToChild || undefined,
+      contactPhone: data.whatsappNumber || "N/A",
+      contactWhatsapp: data.whatsappNumber || undefined,
+      contactEmail: data.emailAddress || undefined,
+      programme: programmeName,
+      consultationType:
+        data.preferredConsultation?.toLowerCase().includes("physical") ||
+        data.preferredConsultation?.toLowerCase().includes("clinic")
+          ? "Physical"
+          : "Online",
+      scheduledStartUtc: defaultStartUtc,
+      scheduledEndUtc: defaultEndUtc,
+      bookingStatus: "SCHEDULED", // Pending Admin confirmation of final date & time
+      assignedDoctorId: leadDoctor?.userId || "PENDING_DOCTOR_ASSIGNMENT",
+      assignedDoctorName: leadDoctor?.fullName || "Dr Ridoh (Pending Confirmation)",
+      actorId: "system-automation",
+      actorName: "RIDOH Assessment Onboarding",
+      actorRole: "SYSTEM_AUTOMATION",
+      note: "Auto-created on assessment submission — awaiting Admin to set final consultation date/time and confirm.",
+    });
 
-  appointmentId = createdApt.appointment.appointmentId;
+    appointmentId = createdApt.appointment.appointmentId;
+  }
 
-  await linkReferenceExplicitly({
-    patientId: patient.patientId,
-    contactId: contact.contactId,
-    referenceType: "APPOINTMENT",
-    referenceId: appointmentId,
-    linkedById: "system-automation",
-    linkedByName: "RIDOH Assessment Onboarding",
-    notes: "Auto-booked pending consultation slot",
-  });
+  // Generate structured Doctor's Brief DRAFT (strictly DRAFT — requires clinical review & approval)
+  let briefId: string | null = null;
+  if (appointmentId) {
+    const flags: string[] = [];
+    if (data.lostSkills === "Yes") {
+      flags.push(`Developmental regression reported${data.lostSkillsExplanation ? `: ${data.lostSkillsExplanation}` : ""}`);
+    }
+    if ((data.medicalConditions || []).some((m) => m.toLowerCase().includes("seizure"))) {
+      flags.push("Seizure / epilepsy history flagged");
+    }
+    if (data.knownAllergies && data.knownAllergies.trim().toLowerCase() !== "none") {
+      flags.push(`Allergies: ${data.knownAllergies.trim()}`);
+    }
+    if (data.currentMedications && data.currentMedications.trim().toLowerCase() !== "none") {
+      flags.push(`Current meds/supplements: ${data.currentMedications.trim()}`);
+    }
+
+    const briefDraft = await saveClinicalBriefDraft({
+      appointmentId,
+      customerReference: intakeId,
+      summary: `${data.childFullName || "Patient"} (${data.currentAge || "Age N/A"}) — ${programmeName}. Diagnosis: ${data.autismDiagnosis || "Not specified"}${data.supportLevelCommunicated ? ` (${data.supportLevelCommunicated})` : ""}. Speech: ${(data.speechPatterns || []).join(", ") || "Not specified"}. Therapies: ${(data.interventionsReceived || []).join(", ") || "None listed"}.`,
+      keyConcerns: [
+        (data.behaviourPatterns || []).join(", "),
+        data.behaviourDetails || "",
+        data.medicalDetails || "",
+      ]
+        .filter(Boolean)
+        .join(" | "),
+      caregiverGoals: [
+        (data.priorityAreas || []).join(", "),
+        data.threeMonthGoals || data.greatestConcern || "",
+      ]
+        .filter(Boolean)
+        .join(" — "),
+      clinicalFlags: flags.join(" ; ") || "No acute clinical red flags reported in intake",
+      submitForApproval: false, // Strictly DRAFT — clinical review & approval required
+      authorId: "system-automation",
+      authorName: "RIDOH Structured Brief Draft",
+    });
+    briefId = briefDraft.briefId;
+
+    await linkReferenceExplicitly({
+      patientId,
+      contactId,
+      referenceType: "APPOINTMENT",
+      referenceId: appointmentId,
+      linkedById: "system-automation",
+      linkedByName: "RIDOH Assessment Onboarding",
+      notes: "Auto-booked pending consultation slot",
+    });
+  }
 
   await updateJourneyTracks(journey.journeyId, {
     appointmentStatus: "PENDING",
   });
 
-  await appendActivityTimeline({
-    patientId: patient.patientId,
-    contactId: contact.contactId,
-    journeyId: journey.journeyId,
-    referenceId: intakeId,
-    actorType: "SYSTEM_AUTOMATION",
-    actorId: "system-automation",
-    actorName: "RIDOH Assessment Onboarding",
-    eventType: "ASSESSMENT_AUTO_BOOKED_CONSULTATION",
-    visibility: "OPERATIONAL",
-    summary: `Assessment ${intakeId} received; pending consultation ${appointmentId} auto-created for Admin date/time confirmation.`,
-    metadata: { intakeId, appointmentId },
-  });
+  if (!deduplicated) {
+    await appendActivityTimeline({
+      patientId,
+      contactId,
+      journeyId: journey.journeyId,
+      referenceId: intakeId,
+      actorType: "SYSTEM_AUTOMATION",
+      actorId: "system-automation",
+      actorName: "RIDOH Assessment Onboarding",
+      eventType: "ASSESSMENT_AUTO_BOOKED_CONSULTATION",
+      visibility: "OPERATIONAL",
+      summary: `Assessment ${intakeId} received; structured brief draft (${briefId || "N/A"}) and pending consultation (${appointmentId || "N/A"}) created for review.`,
+      metadata: { intakeId, appointmentId, briefId },
+    });
+  }
 
   await emitAutomationEvent({
     triggerEvent: "ASSESSMENT_SUBMITTED",
@@ -915,16 +990,19 @@ export async function onboardSubmittedAssessmentToCrm(
     payload: {
       customerReference: intakeId,
       journeyId: journey.journeyId,
-      patientId: patient.patientId,
-      contactId: contact.contactId,
+      patientId,
+      contactId,
       appointmentId,
+      briefId,
     },
   });
 
   return {
-    contactId: contact.contactId,
-    patientId: patient.patientId,
+    contactId,
+    patientId,
     journeyId: journey.journeyId,
     appointmentId,
+    briefId,
+    deduplicated,
   };
 }

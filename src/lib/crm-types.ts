@@ -28,6 +28,8 @@ export interface CrmUser {
   updatedAt: string;
   /** Used ONLY in isolated local test mode (scrypt hash); never stored in Supabase crm_users. */
   localPasswordHash?: string;
+  /** SHA-256 hash of an individual per-staff personal access token code (revocable per user). */
+  personalAccessTokenHash?: string | null;
 }
 
 export interface AuthenticatedCrmActor {

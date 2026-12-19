@@ -13,6 +13,7 @@ import {
   getCrmUserByEmail,
   getCrmUserById,
   isCrmLocalTestMode,
+  listCrmUsers,
 } from "./crm-storage";
 import {
   buildSupabaseAuthHeaders,
@@ -671,6 +672,138 @@ export function canViewAllFollowUpTasks(actor: AuthenticatedCrmActor): boolean {
     actor.authMode !== "LEGACY_SHARED_TOKEN" &&
     (actor.role === "MANAGEMENT" || actor.role === "CLINICAL_COORDINATOR")
   );
+}
+
+export function hashPersonalAccessToken(rawCode: string): string {
+  return crypto.createHash("sha256").update(String(rawCode || "").trim()).digest("hex");
+}
+
+export function verifyPersonalAccessToken(
+  rawCode: string,
+  storedHash: string | null | undefined
+): boolean {
+  if (!rawCode || !storedHash) return false;
+  const candidate = hashPersonalAccessToken(rawCode);
+  return secureTimingSafeCompare(candidate, storedHash.trim());
+}
+
+/**
+ * Authenticates a named staff/doctor user via their individual personal access token code.
+ * Preserves full individual RBAC, audit attribution, rate limiting, and instant revocation.
+ */
+export async function authenticateByPersonalAccessToken(params: {
+  accessCode: string;
+  clientIp?: string;
+}): Promise<CrmSignInResult> {
+  const cleanCode = String(params.accessCode || "").trim();
+  const rateKey = `${params.clientIp || "ip"}:personal_token`;
+
+  const rateCheck = await checkDistributedRateLimit(rateKey);
+  if (!rateCheck.allowed) {
+    await logAuditAccess({
+      action: "CRM_TOKEN_LOGIN_RATE_LIMITED",
+      actor: "UNAUTHENTICATED",
+      status: "DENIED",
+      clientIp: params.clientIp,
+    });
+    return {
+      success: false,
+      statusCode: 429,
+      code: "RATE_LIMITED",
+      retryAfterSeconds: rateCheck.retryAfterSeconds || 900,
+      message: "Too many failed token attempts. Please wait 15 minutes before retrying.",
+    };
+  }
+
+  if (!cleanCode || cleanCode.length < 8) {
+    return {
+      success: false,
+      statusCode: 400,
+      code: "MISSING_CREDENTIALS",
+      message: "Please enter your personal staff token code.",
+    };
+  }
+
+  const allUsers = await listCrmUsers({ activeOnly: false });
+  let matchedUser = null;
+  for (const user of allUsers) {
+    if (
+      user.personalAccessTokenHash &&
+      verifyPersonalAccessToken(cleanCode, user.personalAccessTokenHash)
+    ) {
+      matchedUser = user;
+      break;
+    }
+  }
+
+  if (!matchedUser) {
+    const fail = await recordDistributedRateFailure(rateKey);
+    await logAuditAccess({
+      action: fail.locked ? "CRM_TOKEN_LOGIN_LOCKOUT" : "CRM_TOKEN_LOGIN_FAILED",
+      actor: "UNAUTHENTICATED",
+      status: "DENIED",
+      clientIp: params.clientIp,
+    });
+    return {
+      success: false,
+      statusCode: fail.locked ? 429 : 401,
+      code: fail.locked ? "RATE_LIMITED" : "INVALID_CREDENTIALS",
+      message: fail.locked
+        ? "Maximum token attempts exceeded. Access locked for 15 minutes."
+        : "Invalid personal staff token code.",
+    };
+  }
+
+  if (!matchedUser.isActive || matchedUser.revokedAt) {
+    await logAuditAccess({
+      action: "CRM_TOKEN_LOGIN_REVOKED",
+      actor: "UNAUTHENTICATED",
+      status: "DENIED",
+      clientIp: params.clientIp,
+    });
+    return {
+      success: false,
+      statusCode: 403,
+      code: "ACCOUNT_REVOKED",
+      message: "This staff account has been revoked. Contact RIDOH management.",
+    };
+  }
+
+  const authMode: "SUPABASE_AUTH" | "LOCAL_TEST_AUTH" = isCrmLocalTestMode()
+    ? "LOCAL_TEST_AUTH"
+    : "SUPABASE_AUTH";
+  const sessionToken = createCrmSessionToken(matchedUser.userId, authMode);
+  if (!sessionToken) {
+    return {
+      success: false,
+      statusCode: 503,
+      code: "SESSION_SIGNING_NOT_CONFIGURED",
+      message: "Server session signing is not configured.",
+    };
+  }
+
+  await resetDistributedRateLimit(rateKey);
+  await logAuditAccess({
+    action: `CRM_TOKEN_LOGIN_SUCCESS_${matchedUser.role}`,
+    actor: "STAFF",
+    status: "SUCCESS",
+    clientIp: params.clientIp,
+  });
+
+  return {
+    success: true,
+    statusCode: 200,
+    message: "Signed in with personal staff token.",
+    sessionToken,
+    actor: {
+      userId: matchedUser.userId,
+      email: matchedUser.email,
+      fullName: matchedUser.fullName,
+      role: matchedUser.role,
+      canApproveBriefs: matchedUser.canApproveBriefs,
+      authMode,
+    },
+  };
 }
 
 export function attachCrmSessionCookie(res: NextResponse, sessionToken: string): void {

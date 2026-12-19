@@ -145,7 +145,8 @@ export default function StaffPortalPage() {
   const [actorRole, setActorRole] = useState<string>("CLINICAL_STAFF");
   const [actorName, setActorName] = useState<string | null>(null);
   const [authMode, setAuthMode] = useState<string>("LEGACY_SHARED_TOKEN");
-  const [loginMode, setLoginMode] = useState<"individual" | "legacy">("individual");
+  const [loginMode, setLoginMode] = useState<"personal_token" | "individual" | "legacy">("personal_token");
+  const [personalTokenCode, setPersonalTokenCode] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
   const [staffPassword, setStaffPassword] = useState("");
   const [portalTab, setPortalTab] = useState<
@@ -212,6 +213,45 @@ export default function StaffPortalPage() {
       setIsAuthenticated(false);
     } catch {
       setIsAuthenticated(false);
+    }
+  };
+
+  const handlePersonalTokenLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!personalTokenCode.trim()) {
+      setLoginError("Please enter your personal staff token code.");
+      return;
+    }
+    setLoginLoading(true);
+    setLoginError(null);
+    try {
+      const res = await fetch("/api/crm/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "login_token",
+          accessCode: personalTokenCode.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.actor?.role === "DOCTOR") {
+          setLoginError("Doctor token codes should sign in via the dedicated /doctor portal.");
+          return;
+        }
+        setPersonalTokenCode("");
+        setIsAuthenticated(true);
+        setActorRole(data.actor?.role || "CLINICAL_STAFF");
+        setActorName(data.actor?.fullName || null);
+        setAuthMode(data.actor?.authMode || "SUPABASE_AUTH");
+        loadIntakes();
+      } else {
+        setLoginError(data.message || "Invalid personal staff token code.");
+      }
+    } catch {
+      setLoginError("Communication error while verifying token code. Please retry.");
+    } finally {
+      setLoginLoading(false);
     }
   };
 
@@ -736,20 +776,34 @@ export default function StaffPortalPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-1.5 mb-5 p-1 rounded-xl bg-slate-100 text-xs font-bold">
+            <div className="grid grid-cols-3 gap-1 mb-5 p-1 rounded-xl bg-slate-100 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMode("personal_token");
+                  setLoginError(null);
+                }}
+                className={`py-2 rounded-lg transition-colors cursor-pointer ${
+                  loginMode === "personal_token"
+                    ? "bg-white text-ridoh-navy shadow-xs"
+                    : "text-slate-600"
+                }`}
+              >
+                Staff Token Code
+              </button>
               <button
                 type="button"
                 onClick={() => {
                   setLoginMode("individual");
                   setLoginError(null);
                 }}
-                className={`py-2 rounded-lg transition-colors ${
+                className={`py-2 rounded-lg transition-colors cursor-pointer ${
                   loginMode === "individual"
                     ? "bg-white text-ridoh-navy shadow-xs"
                     : "text-slate-600"
                 }`}
               >
-                Staff Account
+                Email &amp; Password
               </button>
               <button
                 type="button"
@@ -757,17 +811,54 @@ export default function StaffPortalPage() {
                   setLoginMode("legacy");
                   setLoginError(null);
                 }}
-                className={`py-2 rounded-lg transition-colors ${
+                className={`py-2 rounded-lg transition-colors cursor-pointer ${
                   loginMode === "legacy"
                     ? "bg-white text-ridoh-navy shadow-xs"
                     : "text-slate-600"
                 }`}
               >
-                Transition Token
+                Legacy Token
               </button>
             </div>
 
-            {loginMode === "individual" ? (
+            {loginMode === "personal_token" ? (
+              <form onSubmit={handlePersonalTokenLogin} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
+                    Personal Staff Token Code
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showToken ? "text" : "password"}
+                      required
+                      value={personalTokenCode}
+                      onChange={(e) => setPersonalTokenCode(e.target.value)}
+                      placeholder="e.g. RIDOH-STF-COORD-2026"
+                      className="w-full pl-4 pr-11 py-3 text-sm rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowToken(!showToken)}
+                      className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 transition-colors"
+                      title={showToken ? "Hide code" : "Show code"}
+                    >
+                      {showToken ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    Each staff member has a unique revocable token code tied to their individual role.
+                  </p>
+                </div>
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold text-white bg-ridoh-navy hover:bg-ridoh-navy-light shadow-md transition-all disabled:opacity-60 cursor-pointer"
+                >
+                  <Lock className="w-4 h-4 text-emerald-400" />
+                  <span>{loginLoading ? "Authenticating..." : "Sign In with Staff Token Code"}</span>
+                </button>
+              </form>
+            ) : loginMode === "individual" ? (
               <form onSubmit={handleIndividualLogin} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">

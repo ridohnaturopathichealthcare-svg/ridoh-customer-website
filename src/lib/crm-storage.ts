@@ -165,6 +165,7 @@ function mapDbUser(r: any): CrmUser {
     revocationReason: r.revocation_reason || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    personalAccessTokenHash: r.personal_access_token_hash || null,
   };
 }
 

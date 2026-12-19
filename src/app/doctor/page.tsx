@@ -160,6 +160,8 @@ interface AssignableStaff {
 export default function DoctorPortalPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [doctor, setDoctor] = useState<DoctorProfile | null>(null);
+  const [doctorLoginMode, setDoctorLoginMode] = useState<"token" | "email">("token");
+  const [accessCode, setAccessCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -239,7 +241,11 @@ export default function DoctorPortalPage() {
       const res = await fetch("/api/crm/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "login", email: email.trim(), password }),
+        body: JSON.stringify(
+          doctorLoginMode === "token"
+            ? { action: "login_token", accessCode: accessCode.trim() }
+            : { action: "login", email: email.trim(), password }
+        ),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -416,40 +422,90 @@ export default function DoctorPortalPage() {
             </div>
           )}
 
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                setDoctorLoginMode("token");
+                setLoginError(null);
+              }}
+              className={`py-2 rounded-lg transition-colors cursor-pointer ${
+                doctorLoginMode === "token"
+                  ? "bg-white text-ridoh-navy shadow-xs"
+                  : "text-slate-600"
+              }`}
+            >
+              Doctor Token Code
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDoctorLoginMode("email");
+                setLoginError(null);
+              }}
+              className={`py-2 rounded-lg transition-colors cursor-pointer ${
+                doctorLoginMode === "email"
+                  ? "bg-white text-ridoh-navy shadow-xs"
+                  : "text-slate-600"
+              }`}
+            >
+              Email &amp; Password
+            </button>
+          </div>
+
           <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label htmlFor="doctor-email" className="block text-xs font-bold text-slate-700 mb-1">
-                Clinician Email Address
-              </label>
-              <input
-                id="doctor-email"
-                type="email"
-                required
-                autoComplete="username"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="doctor@ridohhealthcare.com.ng"
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-            </div>
-            <div>
-              <label htmlFor="doctor-password" className="block text-xs font-bold text-slate-700 mb-1">
-                Password
-              </label>
-              <input
-                id="doctor-password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-              />
-            </div>
+            {doctorLoginMode === "token" ? (
+              <div>
+                <label htmlFor="doctor-token" className="block text-xs font-bold text-slate-700 mb-1">
+                  Personal Clinician Token Code
+                </label>
+                <input
+                  id="doctor-token"
+                  type="password"
+                  required
+                  value={accessCode}
+                  onChange={(e) => setAccessCode(e.target.value)}
+                  placeholder="e.g. RIDOH-DOC-RIDOH-2026"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                />
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="doctor-email" className="block text-xs font-bold text-slate-700 mb-1">
+                    Clinician Email Address
+                  </label>
+                  <input
+                    id="doctor-email"
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="doctor@ridohhealthcare.com.ng"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="doctor-password" className="block text-xs font-bold text-slate-700 mb-1">
+                    Password
+                  </label>
+                  <input
+                    id="doctor-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+              </>
+            )}
             <button
               type="submit"
               disabled={loginBusy}
-              className="w-full min-h-[44px] rounded-xl bg-ridoh-navy hover:bg-ridoh-navy-light text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+              className="w-full min-h-[44px] rounded-xl bg-ridoh-navy hover:bg-ridoh-navy-light text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
             >
               <Lock className="w-4 h-4 text-emerald-300" />
               <span>{loginBusy ? "Signing in..." : "Sign In to Doctor's Portal"}</span>

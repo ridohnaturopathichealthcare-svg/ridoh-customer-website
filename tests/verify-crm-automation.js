@@ -446,25 +446,93 @@ async function run() {
     assert(overview.ambiguousExternalJobsCount >= 1);
     console.log("  ✓ Business-hours SLA (holiday-aware) & Management Overview metrics verified");
 
-    // [9] Automated Assessment -> Pending Consultation -> Admin Confirm Flow
-    console.log("\n[9/9] Testing Automated Assessment -> Pending Consultation Onboarding...");
-    const onboarded = await autoEngine.onboardSubmittedAssessmentToCrm("RID-AUT-20261216-9001", {
+    // [9] Automated 5-Page Assessment -> Brief Draft -> Pending Consultation -> Follow-Up -> PDF/DOCX -> Idempotent Recovery
+    console.log("\n[9/9] Testing 5-Page Assessment Onboarding, Brief Draft, PDF/DOCX, Legacy Compat & Recovery...");
+    const pdfGen = loadTsModule(path.join(websiteDir, "src/lib/generate-intake-pdf.ts"));
+    const docxGen = loadTsModule(path.join(websiteDir, "src/lib/generate-intake-docx.ts"));
+
+    const shortenedPayload = {
+      intakeId: "RID-AUT-20261217-9001",
       selectedProgram: "Premium Personalized Autism Care Program",
-      childFullName: "Synthetic Auto Child",
+      programPackage: "3 Months",
+      childFullName: "Synthetic FivePage Child",
       currentAge: "5 years",
-      parentFullName: "Synthetic Auto Parent",
+      sex: "Male",
+      parentFullName: "Synthetic FivePage Parent",
       relationshipToChild: "Mother",
       whatsappNumber: "+2348000000901",
-      emailAddress: "auto.parent@example.invalid",
+      emailAddress: "fivepage.parent@example.invalid",
       preferredConsultation: "Online",
+      autismDiagnosis: "Yes",
+      supportLevelCommunicated: "Level 2",
+      lostSkills: "Yes",
+      lostSkillsExplanation: "Stopped speaking words at 20 months",
+      speechPatterns: ["Single words only"],
+      behaviourPatterns: ["Limited eye contact", "Sensory sensitivity (sound, touch, light)"],
+      behaviourDetails: "Sensitive to loud sounds",
+      medicalConditions: ["Seizures / epilepsy history", "Sleep difficulties / waking at night"],
+      medicalDetails: "History of febrile seizures at age 2",
+      currentMedications: "Melatonin 1mg",
+      knownAllergies: "Dairy sensitivity",
+      typicalMeals: "Rice, plantain, chicken",
+      sleepRoutine: "Wakes twice nightly",
+      bowelHabits: "Constipated 2x/week",
+      interventionsReceived: ["Speech therapy", "Occupational therapy (OT)"],
+      currentInterventionsDetails: "2 sessions weekly",
+      priorityAreas: ["Speech & communication", "Sleep quality"],
+      threeMonthGoals: "Improve eye contact and sleeping through the night",
       attachmentsList: [],
       termsAcknowledged: true,
-    });
+      typedSignature: "Synthetic FivePage Parent",
+      signatureDate: "2026-12-17",
+    };
+
+    const onboarded = await autoEngine.onboardSubmittedAssessmentToCrm("RID-AUT-20261217-9001", shortenedPayload);
     assert(onboarded.appointmentId, "Assessment submission must auto-create pending consultation");
+    assert(onboarded.briefId, "Assessment submission must auto-generate structured Doctor's Brief DRAFT");
+    assert.strictEqual(onboarded.deduplicated, false);
+
     const autoApt = await crmStorage.getAppointmentById(onboarded.appointmentId);
     assert.strictEqual(autoApt.bookingStatus, "SCHEDULED", "Auto-created consultation awaits Admin date/time confirmation");
-    assert.strictEqual(autoApt.customerReference, "RID-AUT-20261216-9001");
-    console.log(`  ✓ Assessment auto-booked pending consultation ${onboarded.appointmentId} & linked journey`);
+    const autoBrief = await crmStorage.getBriefById(onboarded.briefId);
+    assert.strictEqual(autoBrief.status, "DRAFT", "Auto-generated brief must stay strictly DRAFT (never auto-approved)");
+    assert(autoBrief.clinicalFlags.includes("Developmental regression"), "Brief draft must flag developmental regression");
+    assert(autoBrief.clinicalFlags.includes("Seizure"), "Brief draft must flag seizure history");
+
+    // Process ASSESSMENT_SUBMITTED job -> assigns administrative/coordinator follow-up task
+    await autoEngine.processAutomationQueueBatch({ workerId: "w-onboard-1" });
+    const tasksAfterOnboard = await crmStorage.listFollowUpTasks();
+    assert(
+      tasksAfterOnboard.some((t) => t.customerReference === "RID-AUT-20261217-9001"),
+      "Assessment submission must assign administrative/coordinator follow-up task"
+    );
+
+    // Duplicate prevention & recovery replay test (re-running onboarding must NOT duplicate appointment/brief)
+    const replayed = await autoEngine.onboardSubmittedAssessmentToCrm("RID-AUT-20261217-9001", shortenedPayload);
+    assert.strictEqual(replayed.deduplicated, true, "Retry/recovery must deduplicate cleanly");
+    assert.strictEqual(replayed.appointmentId, onboarded.appointmentId, "Must reuse existing consultation");
+    assert.strictEqual(replayed.briefId, onboarded.briefId, "Must reuse existing brief draft");
+
+    // Verify PDF & DOCX generation from shortened 5-page payload
+    const pdfBuf = await pdfGen.generateIntakePdf(shortenedPayload);
+    assert(Buffer.isBuffer(pdfBuf) && pdfBuf.slice(0, 5).toString("utf8") === "%PDF-", "Shortened form must generate valid PDF");
+    const docxBuf = await docxGen.generateIntakeDocx(shortenedPayload);
+    assert(Buffer.isBuffer(docxBuf) && docxBuf[0] === 0x50 && docxBuf[1] === 0x4b, "Shortened form must generate valid DOCX");
+
+    // Verify backward compatibility with legacy 11-section record
+    const legacyPayload = {
+      ...shortenedPayload,
+      intakeId: "RID-AUT-20261106-LEGACY",
+      countryOfResidence: "Nigeria",
+      primaryDoctorDetails: "Dr Legacy Paediatrician",
+      screenTimeRoutine: "1 hour daily",
+      meaningfulProgressDefinition: "Consistent two-word requests",
+    };
+    const legacyPdf = await pdfGen.generateIntakePdf(legacyPayload);
+    const legacyDocx = await docxGen.generateIntakeDocx(legacyPayload);
+    assert(legacyPdf.slice(0, 5).toString("utf8") === "%PDF-", "Legacy 11-section PDF must remain valid");
+    assert(legacyDocx[0] === 0x50 && legacyDocx[1] === 0x4b, "Legacy 11-section DOCX must remain valid");
+    console.log(`  ✓ 5-page onboarding (brief ${onboarded.briefId} DRAFT, apt ${onboarded.appointmentId}, follow-up, PDF ${pdfBuf.length}B, DOCX ${docxBuf.length}B, legacy compat & idempotent recovery) verified`);
 
     console.log("\n=======================================================================");
     console.log("ALL 9 PHASE B–F AUTOMATION, CONCURRENCY & ONBOARDING TESTS PASSED (100%)");

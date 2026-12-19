@@ -19,11 +19,11 @@ import Footer from "@/components/Footer";
 export const metadata: Metadata = {
   title: "Core Holistic Program — Parent & Child Assessment | RIDOH Naturopathic Healthcare",
   description:
-    "Official Parent & Child Intake / Assessment Form for the RIDOH Core Holistic Program (Three-Phase Package Structured Support). Complete all 12 sections online.",
+    "Official Parent & Child Intake / Assessment Form for the RIDOH Core Holistic Program (Three-Phase Package Structured Support). Complete the quick 5-page clinical assessment online.",
   openGraph: {
     title: "RIDOH Core Holistic Program (Three-Phase Package) — Assessment Form",
     description:
-      "Structured three-phase autism support package. Complete the 12-section Parent & Child Intake / Assessment Form online.",
+      "Structured three-phase autism support package. Complete the quick 5-page Parent & Child Clinical Assessment Form online.",
     type: "website",
   },
 };
@@ -60,9 +60,9 @@ export default function CoreHolisticPage() {
     <div className="min-h-screen flex flex-col bg-[#faf9fc]">
       <DedicatedPageHeader
         programmeTitle="RIDOH Core Holistic Program • Three-Phase Package"
-        shareText="RIDOH Core Holistic Program (Three-Phase Package Structured Support) — Complete the 12-section Parent & Child Intake / Assessment Form here:"
+        shareText="RIDOH Core Holistic Program (Three-Phase Package Structured Support) — Complete the quick 5-page Parent & Child Clinical Assessment Form here:"
         formAnchor="#form-section"
-        ctaLabel="Start 12-Section Form"
+        ctaLabel="Start 5-Page Form"
       />
 
       <main className="flex-grow">
@@ -98,7 +98,7 @@ export default function CoreHolisticPage() {
                 </p>
 
                 <p className="text-sm sm:text-base text-slate-100 leading-relaxed">
-                  Dear Parent/Guardian, thank you for considering the RIDOH Core Holistic Program. This page provides the programme overview and the official 12-section assessment form to help our team understand your child’s developmental, medical, nutritional, and daily support needs before consultation.
+                  Dear Parent/Guardian, thank you for considering the RIDOH Core Holistic Program. This page provides the programme overview and our streamlined 5-page clinical assessment to help our team review your child’s key developmental, medical, and support needs before consultation.
                 </p>
 
                 {/* Key Programme Metrics Strip */}
@@ -115,7 +115,7 @@ export default function CoreHolisticPage() {
                         Clinical Intake
                       </span>
                       <span className="text-sm font-extrabold text-white">
-                        12-Section Assessment
+                        5-Page Assessment
                       </span>
                     </div>
                   </div>
@@ -160,7 +160,7 @@ export default function CoreHolisticPage() {
                     href="#form-section"
                     className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full text-sm font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 shadow-lg transition-all"
                   >
-                    <span>Proceed Directly to 12-Section Assessment Form</span>
+                    <span>Proceed Directly to 5-Page Assessment Form</span>
                     <ArrowDown className="w-4 h-4 text-slate-950" />
                   </a>
                   <ClinicalProtocolGuide
@@ -201,7 +201,7 @@ export default function CoreHolisticPage() {
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-900 bg-purple-50 px-3 py-1.5 rounded-xl border border-purple-200 self-start sm:self-auto">
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>12-Section Digital Assessment</span>
+                  <span>5-Page Digital Assessment</span>
                 </span>
               </div>
 
