@@ -110,71 +110,24 @@ export async function POST(req: NextRequest) {
       data = (await req.json()) as AutismIntakeData;
     }
 
-    // Server-side validation of mandatory fields
-    const errors: Record<string, string> = {};
-
-    if (
-      !data.parentFullName ||
-      data.parentFullName.trim().length < 2 ||
-      !/[a-zA-ZÀ-ÿ]/.test(data.parentFullName) ||
-      /[\[\]<>{};=*_]/.test(data.parentFullName)
-    ) {
-      errors.parentFullName = "Please enter a valid Parent / Guardian full name using letters.";
-    }
-
+    // Flexible intake handling: nothing is mandatory so parents can fill what they have and submit.
+    // We still sanitize provided values and keep upload malware/size security strictly enforced.
     const rawPhone = (data.whatsappNumber || "").trim();
     const phoneDigits = rawPhone.replace(/\D/g, "");
-    if (
-      !rawPhone ||
-      phoneDigits.length < 10 ||
-      phoneDigits.length > 15 ||
-      !/^[+0-9\s().-]+$/.test(rawPhone)
-    ) {
-      errors.whatsappNumber =
-        "Please provide a complete WhatsApp number with country/area code (at least 10 digits).";
-    }
-
     const rawEmail = (data.emailAddress || "").trim();
     const emailRegex = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
-    if (!rawEmail || /[\r\n,;<>]/.test(rawEmail) || !emailRegex.test(rawEmail)) {
-      errors.emailAddress = "Please provide a valid email address for submission confirmation.";
-    }
+    const hasValidEmail = Boolean(rawEmail && !/[\r\n,;<>]/.test(rawEmail) && emailRegex.test(rawEmail));
 
-    if (
-      !data.childFullName ||
-      data.childFullName.trim().length < 2 ||
-      !/[a-zA-ZÀ-ÿ]/.test(data.childFullName) ||
-      /[\[\]<>{};=*_]/.test(data.childFullName)
-    ) {
-      errors.childFullName = "Please enter a valid Child's full name using letters.";
-    }
+    data.parentFullName = (data.parentFullName || "").trim() || "Parent / Guardian";
+    data.childFullName = (data.childFullName || "").trim() || "Child / Patient";
+    data.currentAge = (data.currentAge || "").trim() || "Not specified";
+    data.relationshipToChild = (data.relationshipToChild || "").trim() || "Parent / Guardian";
+    data.whatsappNumber = rawPhone || "Not provided";
 
-    if (!data.dateOfBirth) {
-      errors.dateOfBirth = "Child's date of birth is required.";
-    }
-    if (!data.termsAcknowledged) {
-      errors.termsAcknowledged = "You must acknowledge program terms and medical notice.";
-    }
-    if (!data.typedSignature || data.typedSignature.trim().length < 2) {
-      errors.typedSignature = "Typed confirmation signature is required.";
-    }
-
-    if (Object.keys(errors).length > 0) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Please complete all mandatory required fields.",
-          code: "VALIDATION_ERROR",
-          errors,
-        },
-        { status: 400 }
-      );
-    }
-
-    // Normalize phone number for consistent display and coordinator records
+    // Normalize phone number when provided for consistent display and coordinator records
     if (phoneDigits.startsWith("0") && phoneDigits.length === 11) {
       data.whatsappNumber = `+234 ${phoneDigits.slice(1, 4)} ${phoneDigits.slice(4, 7)} ${phoneDigits.slice(7)}`;
-    } else if (!rawPhone.startsWith("+") && phoneDigits.length === 10) {
+    } else if (rawPhone && !rawPhone.startsWith("+") && phoneDigits.length === 10) {
       data.whatsappNumber = `+234 ${phoneDigits.slice(0, 3)} ${phoneDigits.slice(3, 6)} ${phoneDigits.slice(6)}`;
     }
 
@@ -196,7 +149,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Attach system metadata
-    data.emailAddress = rawEmail;
+    data.emailAddress = hasValidEmail ? rawEmail : "";
     data.intakeId = intakeId;
     data.submittedAt = new Date().toISOString();
     data.submissionDateFormatted = new Date().toLocaleString("en-GB", {

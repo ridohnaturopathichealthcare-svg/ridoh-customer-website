@@ -324,41 +324,9 @@ export default function AutismIntakeForm({
   };
 
   const validateCurrentStep = (): boolean => {
-    const errors: Record<string, string> = {};
-
-    if (currentStep === 0) {
-      const parentErr = validateTextName(formData.parentFullName, "Parent / Guardian full name");
-      if (parentErr) errors.parentFullName = parentErr;
-
-      if (!formData.relationshipToChild.trim()) {
-        errors.relationshipToChild = "Relationship to child is required.";
-      }
-
-      const phoneErr = validatePhoneInput(formData.whatsappNumber);
-      if (phoneErr) errors.whatsappNumber = phoneErr;
-
-      const emailErr = validateEmailInput(formData.emailAddress);
-      if (emailErr) errors.emailAddress = emailErr;
-
-      const childErr = validateTextName(formData.childFullName, "Child's full name");
-      if (childErr) errors.childFullName = childErr;
-
-      if (!formData.currentAge.trim()) {
-        errors.currentAge = "Child's current age is required.";
-      }
-    }
-
-    if (currentStep === finalStepIndex) {
-      if (!formData.termsAcknowledged) {
-        errors.termsAcknowledged = "You must acknowledge the clinical boundaries and privacy notice.";
-      }
-      if (!formData.typedSignature.trim()) {
-        errors.typedSignature = "Typed confirmation signature is required.";
-      }
-    }
-
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
+    // Nothing is mandatory: parents can fill whatever details they have and submit freely.
+    setFieldErrors({});
+    return true;
   };
 
   const handleNext = () => {
@@ -652,11 +620,10 @@ export default function AutismIntakeForm({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Parent / Guardian Full Name <span className="text-red-500">*</span>
+                  Parent / Guardian Full Name
                 </label>
                 <input
                   type="text"
-                  required
                   value={formData.parentFullName}
                   onChange={(e) => saveDraft({ ...formData, parentFullName: e.target.value })}
                   placeholder="e.g. Mrs. Amina Okafor"
@@ -669,10 +636,9 @@ export default function AutismIntakeForm({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Relationship to Child <span className="text-red-500">*</span>
+                  Relationship to Child
                 </label>
                 <select
-                  required
                   value={formData.relationshipToChild}
                   onChange={(e) => saveDraft({ ...formData, relationshipToChild: e.target.value })}
                   className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 bg-white focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
@@ -689,11 +655,10 @@ export default function AutismIntakeForm({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  WhatsApp / Phone Number <span className="text-red-500">*</span>
+                  WhatsApp / Phone Number
                 </label>
                 <input
                   type="tel"
-                  required
                   value={formData.whatsappNumber}
                   onChange={(e) => saveDraft({ ...formData, whatsappNumber: e.target.value })}
                   placeholder="e.g. +234 803 123 4567"
@@ -706,11 +671,10 @@ export default function AutismIntakeForm({
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Email Address <span className="text-red-500">*</span>
+                  Email Address
                 </label>
                 <input
                   type="email"
-                  required
                   value={formData.emailAddress}
                   onChange={(e) => saveDraft({ ...formData, emailAddress: e.target.value })}
                   placeholder="For consultation confirmation & reminders"
@@ -769,11 +733,10 @@ export default function AutismIntakeForm({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Child&apos;s Full Name <span className="text-red-500">*</span>
+                  Child&apos;s Full Name
                 </label>
                 <input
                   type="text"
-                  required
                   value={formData.childFullName}
                   onChange={(e) => saveDraft({ ...formData, childFullName: e.target.value })}
                   placeholder="Child's full name"
@@ -787,12 +750,11 @@ export default function AutismIntakeForm({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Current Age <span className="text-red-500">*</span>
+                    Current Age
                   </label>
                   <input
                     type="text"
-                    required
-                    value={formData.currentAge}
+                      value={formData.currentAge}
                     onChange={(e) => saveDraft({ ...formData, currentAge: e.target.value })}
                     placeholder="e.g. 5 years"
                     className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
@@ -1378,14 +1340,13 @@ export default function AutismIntakeForm({
               <label className="flex items-start gap-3 cursor-pointer">
                 <input
                   type="checkbox"
-                  required
                   checked={formData.termsAcknowledged}
                   onChange={(e) => saveDraft({ ...formData, termsAcknowledged: e.target.checked })}
                   className="mt-1 w-4 h-4 rounded text-emerald-600 cursor-pointer"
                 />
                 <span className="text-xs font-medium text-slate-800 leading-relaxed">
                   I confirm that the information provided is accurate and I acknowledge the clinical
-                  boundaries and privacy notice above. <span className="text-red-500">*</span>
+                  boundaries and privacy notice above.
                 </span>
               </label>
               {fieldErrors.termsAcknowledged && (
@@ -1396,11 +1357,10 @@ export default function AutismIntakeForm({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Typed Signature (Full Name) <span className="text-red-500">*</span>
+                  Typed Signature (Full Name)
                 </label>
                 <input
                   type="text"
-                  required
                   value={formData.typedSignature}
                   onChange={(e) => saveDraft({ ...formData, typedSignature: e.target.value })}
                   placeholder="Type your full name to sign"
