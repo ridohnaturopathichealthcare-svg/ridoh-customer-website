@@ -3,9 +3,9 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Brain, Stethoscope, Sparkles, ArrowRight, ExternalLink } from "lucide-react";
+import { Brain, Stethoscope, Sparkles, Activity, ArrowRight, ExternalLink } from "lucide-react";
 
-export type IntakeMode = "autism-intake" | "core-holistic" | "standard-enquiry";
+export type IntakeMode = "autism-intake" | "core-holistic" | "cerebral-palsy" | "standard-enquiry";
 
 interface ProgramSelectorProps {
   currentMode?: IntakeMode;
@@ -42,7 +42,7 @@ export default function ProgramSelector({ darkSection = false }: ProgramSelector
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
         
         {/* CARD 1: /autism-care */}
         <Link
@@ -87,13 +87,13 @@ export default function ProgramSelector({ darkSection = false }: ProgramSelector
                   Premium Personalized Autism Care Program
                 </h4>
                 <p className="text-xs text-emerald-300 font-semibold">
-                  11-Section Clinical Digital Intake
+                  5-Page Clinical Digital Assessment
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-200 leading-relaxed mb-5">
-              Dedicated programme page and 11-section clinical intake form with individualized three-phase care plan, parent coaching, dedicated case coordinator, and clinical review.
+              Dedicated programme page and streamlined 5-page clinical assessment with individualized three-phase care plan, parent coaching, and clinical review.
             </p>
 
             <div className="pt-3.5 border-t border-white/15 flex items-center justify-between text-xs font-bold text-amber-300 group-hover:text-amber-200">
@@ -149,13 +149,13 @@ export default function ProgramSelector({ darkSection = false }: ProgramSelector
                   Core Holistic Program
                 </h4>
                 <p className="text-xs text-emerald-300 font-semibold">
-                  12-Section Parent &amp; Child Assessment Form
+                  5-Page Parent &amp; Child Assessment Form
                 </p>
               </div>
             </div>
 
             <p className="text-xs text-slate-200 leading-relaxed mb-5">
-              Dedicated programme page and 12-section parent/child assessment form for our structured three-phase autism support package, herbal formulation, and nutrition guidance.
+              Dedicated programme page and streamlined 5-page parent/child assessment for our structured three-phase autism support package, herbal formulation, and nutrition guidance.
             </p>
 
             <div className="pt-3.5 border-t border-white/15 flex items-center justify-between text-xs font-bold text-amber-300 group-hover:text-amber-200">
@@ -168,7 +168,69 @@ export default function ProgramSelector({ darkSection = false }: ProgramSelector
           </div>
         </Link>
 
-        {/* CARD 3: /enquiry */}
+        {/* CARD 3: /cerebral-palsy */}
+        <Link
+          href="/cerebral-palsy"
+          className="group rounded-3xl overflow-hidden border-2 border-teal-400/40 hover:border-amber-400 bg-ridoh-navy shadow-xl hover:shadow-2xl transition-all duration-300 relative flex flex-col justify-between min-h-[430px]"
+        >
+          {/* Full-Card Background Image */}
+          <Image
+            src="/images/sections/programmes-wellness-bg.jpg"
+            alt="Cerebral Palsy (CP) Clinical Assessment"
+            fill
+            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 25vw"
+            className="object-cover object-center group-hover:scale-105 transition-transform duration-700"
+          />
+          {/* Dimmed Brand Gradient Overlay so writing is 100% legible */}
+          <div
+            className="absolute inset-0 pointer-events-none transition-all duration-300"
+            style={{
+              background:
+                "linear-gradient(to top, rgba(8, 22, 43, 0.96) 0%, rgba(13, 52, 74, 0.88) 52%, rgba(11, 30, 54, 0.48) 100%)",
+            }}
+          />
+
+          {/* Top Badges */}
+          <div className="relative z-10 p-6 flex items-center gap-2 flex-wrap">
+            <span className="px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-extrabold text-[10px] uppercase tracking-wider shadow-sm">
+              Neuro-Support Care
+            </span>
+            <span className="px-3 py-1 rounded-full bg-teal-500/90 text-white font-bold text-[10px] backdrop-blur-xs shadow-sm">
+              CP Assessment
+            </span>
+          </div>
+
+          {/* Bottom Content over Dimmed Image */}
+          <div className="relative z-10 p-6 pt-16 mt-auto">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-11 h-11 rounded-xl bg-teal-500/25 border border-teal-400/40 backdrop-blur-xs flex items-center justify-center text-teal-300 flex-shrink-0 group-hover:bg-teal-500 group-hover:text-white transition-colors">
+                <Activity className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-lg font-extrabold text-white leading-snug group-hover:text-amber-300 transition-colors">
+                  Cerebral Palsy (CP) Assessment
+                </h4>
+                <p className="text-xs text-teal-300 font-semibold">
+                  4-Page Patient &amp; Caregiver Form
+                </p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-200 leading-relaxed mb-5">
+              Dedicated Cerebral Palsy assessment covering diagnosis, birth &amp; vaccination history, movement, feeding safety, seizures, therapies, and medicines.
+            </p>
+
+            <div className="pt-3.5 border-t border-white/15 flex items-center justify-between text-xs font-bold text-amber-300 group-hover:text-amber-200">
+              <span className="inline-flex items-center gap-1.5">
+                <span>Open /cerebral-palsy</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-85" />
+              </span>
+              <ArrowRight className="w-4 h-4 transform group-hover:translate-x-1.5 transition-transform" />
+            </div>
+          </div>
+        </Link>
+
+        {/* CARD 4: /enquiry */}
         <Link
           href="/enquiry"
           className="group rounded-3xl overflow-hidden border-2 border-emerald-400/40 hover:border-amber-400 bg-ridoh-navy shadow-xl hover:shadow-2xl transition-all duration-300 relative flex flex-col justify-between min-h-[430px]"

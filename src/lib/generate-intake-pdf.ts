@@ -31,14 +31,25 @@ export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
       const grayText = "#718096";
 
       const isCoreHolistic = data.selectedProgram === "Core Holistic Program";
-      const programTitle = isCoreHolistic
+      const isCerebralPalsy = data.selectedProgram === "Cerebral Palsy (CP) Care Program";
+      const programTitle = isCerebralPalsy
+        ? "CEREBRAL PALSY (CP) CARE PROGRAM"
+        : isCoreHolistic
         ? "CORE HOLISTIC PROGRAM"
         : "PREMIUM PERSONALIZED AUTISM CARE PROGRAM";
-      const formSubtitle = isCoreHolistic
+      const formSubtitle = isCerebralPalsy
+        ? "CEREBRAL PALSY (CP) CLINICAL ASSESSMENT FORM"
+        : isCoreHolistic
         ? "PARENT & CHILD INTAKE / ASSESSMENT FORM"
         : "PARENT & CHILD COMPREHENSIVE INTAKE FORM";
-      const packageLabel = isCoreHolistic ? "PACKAGE STRUCTURE: " : "PROGRAM DURATION: ";
-      const packageValue = isCoreHolistic
+      const packageLabel = isCerebralPalsy
+        ? "ASSESSMENT TYPE: "
+        : isCoreHolistic
+        ? "PACKAGE STRUCTURE: "
+        : "PROGRAM DURATION: ";
+      const packageValue = isCerebralPalsy
+        ? "CEREBRAL PALSY CLINICAL ASSESSMENT"
+        : isCoreHolistic
         ? "THREE-PHASE PACKAGE STRUCTURED SUPPORT"
         : "3 MONTHS";
 
@@ -140,6 +151,82 @@ export function generateIntakePdf(data: AutismIntakeData): Promise<Buffer> {
         }
         doc.moveDown(0.3);
       };
+
+      if (isCerebralPalsy) {
+        printSectionHeader("01. PATIENT & CONTACT DETAILS");
+        printField("Patient full name", data.childFullName);
+        printField("Date of birth", data.dateOfBirth);
+        printField("Visit / Form date", data.visitDate);
+        printField("Age", data.currentAge);
+        printField("Sex", data.sex);
+        printField("Weight (kg)", data.currentWeight);
+        printField("Date weighed", data.weightDateWeighed);
+        printField("Phone / WhatsApp", data.whatsappNumber);
+        printField("Email address", data.emailAddress);
+        printField("Person completing form", data.parentFullName);
+        printField("Relationship to patient", data.relationshipToChild);
+        printField("City and country", data.stateCity || data.countryOfResidence);
+        printField("Preferred consultation", data.preferredConsultation);
+
+        printSectionHeader("02. REASON FOR VISIT, BIRTH & VACCINATION HISTORY");
+        printLongField("Main concerns, onset & recent changes", data.greatestConcern);
+        printLongField("What would help most in daily life", data.threeMonthGoals);
+        printField("CP Diagnosis status", data.cpDiagnosisStatus);
+        printLongField("Diagnosis details (who, when, type & body parts)", data.cpDiagnosisDetails);
+        printField("Pregnancy, birth & early infancy history", (data.cpBirthHistory || []).join(", "));
+        printLongField("Birth & early infancy notes", data.cpBirthHistoryNotes);
+        printField("Vaccination / immunization status", data.vaccinationStatus);
+        printLongField("Vaccination notes / reactions", data.vaccinationNotes);
+
+        printSectionHeader("03. MOVEMENT & COMMUNICATION");
+        printField("Can do without help", (data.cpIndependentSkills || []).join(", "));
+        printLongField("Help or equipment needed (moving, dressing, eating)", data.cpEquipmentNeeded);
+        printField("Communication methods", (data.cpCommunicationMethods || []).join(", "));
+        printLongField("Stiffness, spasms, unusual movements, pain or skill loss", data.cpStiffnessSpasmsPain);
+
+        printSectionHeader("04. HEALTH & CURRENT CARE");
+        printField("Eating & drinking methods", (data.cpFeedingMethods || []).join(", "));
+        printField("Health concerns noticed", (data.cpHealthConcerns || []).join(", "));
+        printLongField("Seizure history (last date, frequency, duration, rescue med)", data.cpSeizureDetails);
+        printLongField("Other conditions, hospital stays, operations (incl. kidney/liver)", data.cpHospitalHistory);
+        printLongField("Current care / therapies and what has helped", data.cpCurrentCare);
+
+        printSectionHeader("05. MEDICINES, HERBAL PRODUCTS & ALLERGIES");
+        printLongField("Medicines, supplements & herbal products", data.currentMedications);
+        printLongField("Allergies, unwanted effects or recently stopped medicines", data.knownAllergies);
+
+        if (data.attachmentsList && data.attachmentsList.length > 0) {
+          printSubHeader("Supporting Documents Attached:");
+          data.attachmentsList.forEach((f, idx) => {
+            printField(`Attachment ${idx + 1}`, `${f.originalName} (${Math.round(f.size / 1024)} KB)`);
+          });
+        }
+
+        printSectionHeader("ACKNOWLEDGEMENT & CONFIRMATION");
+        printField("Completed by", data.ackParentFullName || data.parentFullName);
+        printField("Signature (typed confirmation)", data.typedSignature);
+        printField("Date of submission", data.signatureDate || new Date().toISOString().slice(0, 10));
+
+        if (doc.y > 680) doc.addPage();
+        const warnTop = doc.y + 4;
+        doc.rect(40, warnTop, 515, 38).fillAndStroke("#fff5f5", "#e53e3e");
+        doc.fontSize(8).fillColor("#c53030").font("Helvetica-Bold")
+          .text("IMPORTANT MEDICAL NOTICE: ", 46, warnTop + 6, { continued: true })
+          .fillColor("#742a2a").font("Helvetica")
+          .text(
+            "For active or prolonged seizures, choking, breathing difficulty, sudden loss of skills, or dehydration, seek immediate emergency hospital care. Do not stop prescribed medicines without speaking with the prescriber.",
+            { width: 500 }
+          );
+        doc.y = warnTop + 46;
+
+        doc.fontSize(8).fillColor(navy).font("Helvetica-Bold").text(OFFICIAL_CLINIC_NAME.toUpperCase(), { align: "center" });
+        doc.fontSize(7.5).fillColor(grayText).font("Helvetica")
+          .text(`Call/WhatsApp: ${OFFICIAL_CLINIC_PHONE}  |  Website: ${OFFICIAL_CLINIC_WEBSITE}`, { align: "center" })
+          .text(OFFICIAL_CLINIC_ADDRESS, { align: "center" });
+
+        doc.end();
+        return;
+      }
 
       // SECTION 1
       printSectionHeader("SECTION 1: PARENT / GUARDIAN INFORMATION");

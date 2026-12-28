@@ -854,6 +854,7 @@ export async function onboardSubmittedAssessmentToCrm(
   const programmeName =
     data.selectedProgram || "Premium Personalized Autism Care Program";
   const isCoreHolistic = programmeName.toLowerCase().includes("core holistic");
+  const isCerebralPalsy = programmeName.toLowerCase().includes("cerebral palsy");
 
   const existingJourneys = await (await import("./crm-journey-store")).listJourneys({ patientId });
   const existingJourney = existingJourneys.find((j) => j.programmeName === programmeName);
@@ -862,9 +863,13 @@ export async function onboardSubmittedAssessmentToCrm(
     (await createJourney({
       patientId,
       contactId,
-      servicePathway: isCoreHolistic ? "CORE_HOLISTIC" : "AUTISM_CARE",
+      servicePathway: isCerebralPalsy
+        ? "OTHER"
+        : isCoreHolistic
+        ? "CORE_HOLISTIC"
+        : "AUTISM_CARE",
       programmeName,
-      autismPhase: isCoreHolistic ? "NONE" : "PHASE_1_FOUNDATION",
+      autismPhase: isCerebralPalsy || isCoreHolistic ? "NONE" : "PHASE_1_FOUNDATION",
       overallStage: "ASSESSMENT_RECEIVED",
       assessmentStatus: "RECEIVED",
     }));
@@ -914,30 +919,64 @@ export async function onboardSubmittedAssessmentToCrm(
   let briefId: string | null = null;
   if (appointmentId) {
     const flags: string[] = [];
-    if (data.lostSkills === "Yes") {
-      flags.push(`Developmental regression reported${data.lostSkillsExplanation ? `: ${data.lostSkillsExplanation}` : ""}`);
-    }
-    if ((data.medicalConditions || []).some((m) => m.toLowerCase().includes("seizure"))) {
-      flags.push("Seizure / epilepsy history flagged");
+    if (isCerebralPalsy) {
+      const concerns = data.cpHealthConcerns || [];
+      const urgentCpFlags = concerns.filter((c) =>
+        /choking|chest|weight loss|swallowing/i.test(c)
+      );
+      if (urgentCpFlags.length > 0) {
+        flags.push(`Feeding/Airway flags: ${urgentCpFlags.join(", ")}`);
+      }
+      if (data.cpSeizureDetails && data.cpSeizureDetails.trim().toLowerCase() !== "none") {
+        flags.push(`Seizures: ${data.cpSeizureDetails.trim()}`);
+      }
+      if (data.cpHospitalHistory && /kidney|liver|surgery|operation|hospital/i.test(data.cpHospitalHistory)) {
+        flags.push(`Medical/Organ history: ${data.cpHospitalHistory.trim()}`);
+      }
+      if (data.vaccinationStatus && data.vaccinationStatus !== "Up to date") {
+        flags.push(`Vaccination status: ${data.vaccinationStatus}`);
+      }
+    } else {
+      if (data.lostSkills === "Yes") {
+        flags.push(`Developmental regression reported${data.lostSkillsExplanation ? `: ${data.lostSkillsExplanation}` : ""}`);
+      }
+      if ((data.medicalConditions || []).some((m) => m.toLowerCase().includes("seizure"))) {
+        flags.push("Seizure / epilepsy history flagged");
+      }
     }
     if (data.knownAllergies && data.knownAllergies.trim().toLowerCase() !== "none") {
       flags.push(`Allergies: ${data.knownAllergies.trim()}`);
     }
     if (data.currentMedications && data.currentMedications.trim().toLowerCase() !== "none") {
-      flags.push(`Current meds/supplements: ${data.currentMedications.trim()}`);
+      flags.push(`Current meds/herbals: ${data.currentMedications.trim()}`);
     }
+
+    const summaryText = isCerebralPalsy
+      ? `${data.childFullName || "Patient"} (${data.currentAge || "Age N/A"}${data.currentWeight ? `, ${data.currentWeight}` : ""}) — ${programmeName}. CP Diagnosis: ${data.cpDiagnosisStatus || "Not specified"}${data.cpDiagnosisDetails ? ` (${data.cpDiagnosisDetails})` : ""}. Independent skills: ${(data.cpIndependentSkills || []).join(", ") || "Not specified"}. Communication: ${(data.cpCommunicationMethods || []).join(", ") || "Not specified"}. Feeding: ${(data.cpFeedingMethods || []).join(", ") || "Not specified"}. Vaccination: ${data.vaccinationStatus || "Not specified"}.`
+      : `${data.childFullName || "Patient"} (${data.currentAge || "Age N/A"}) — ${programmeName}. Diagnosis: ${data.autismDiagnosis || "Not specified"}${data.supportLevelCommunicated ? ` (${data.supportLevelCommunicated})` : ""}. Speech: ${(data.speechPatterns || []).join(", ") || "Not specified"}. Therapies: ${(data.interventionsReceived || []).join(", ") || "None listed"}.`;
+
+    const keyConcernsText = isCerebralPalsy
+      ? [
+          data.greatestConcern || "",
+          data.cpStiffnessSpasmsPain ? `Tone/Spasms/Pain: ${data.cpStiffnessSpasmsPain}` : "",
+          (data.cpBirthHistory || []).length > 0 ? `Birth history: ${(data.cpBirthHistory || []).join(", ")}` : "",
+          data.cpCurrentCare ? `Current care: ${data.cpCurrentCare}` : "",
+        ]
+          .filter(Boolean)
+          .join(" | ")
+      : [
+          (data.behaviourPatterns || []).join(", "),
+          data.behaviourDetails || "",
+          data.medicalDetails || "",
+        ]
+          .filter(Boolean)
+          .join(" | ");
 
     const briefDraft = await saveClinicalBriefDraft({
       appointmentId,
       customerReference: intakeId,
-      summary: `${data.childFullName || "Patient"} (${data.currentAge || "Age N/A"}) — ${programmeName}. Diagnosis: ${data.autismDiagnosis || "Not specified"}${data.supportLevelCommunicated ? ` (${data.supportLevelCommunicated})` : ""}. Speech: ${(data.speechPatterns || []).join(", ") || "Not specified"}. Therapies: ${(data.interventionsReceived || []).join(", ") || "None listed"}.`,
-      keyConcerns: [
-        (data.behaviourPatterns || []).join(", "),
-        data.behaviourDetails || "",
-        data.medicalDetails || "",
-      ]
-        .filter(Boolean)
-        .join(" | "),
+      summary: summaryText,
+      keyConcerns: keyConcernsText,
       caregiverGoals: [
         (data.priorityAreas || []).join(", "),
         data.threeMonthGoals || data.greatestConcern || "",

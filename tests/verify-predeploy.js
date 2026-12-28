@@ -225,11 +225,10 @@ async function runConsolidatedVerification() {
     "utf8"
   );
   assert(
-    autismFormSrc.includes("validateEmailInput") &&
-      autismRouteSrc.includes("errors.emailAddress") &&
+    autismRouteSrc.includes("hasValidEmail") &&
       regFormSrc.includes("Please enter a valid email address so we can send your confirmation.") &&
       googleSheetsSrc.includes("Please provide a valid email address for confirmation."),
-    "All customer submission forms and APIs must require a valid email address"
+    "General enquiry must require a valid email and clinical intake must sanitize optional email safely"
   );
 
   // Simulate recipient header-injection rejection

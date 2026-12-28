@@ -1098,7 +1098,7 @@ export default function StaffPortalPage() {
                 Active Programmes
               </span>
               <span className="text-sm font-bold text-slate-900 mt-1 block">
-                Autism Care &amp; Core Holistic
+                Autism, Core Holistic &amp; CP
               </span>
               <span className="text-[11px] font-semibold text-emerald-700 block">
                 3-Month &amp; 3-Phase Protocols
@@ -1494,6 +1494,10 @@ export default function StaffPortalPage() {
                           {intake.selectedProgram === "Core Holistic Program" ? (
                             <span className="inline-block px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 font-semibold text-[10px] border border-purple-200">
                               Core Holistic (3-Phase)
+                            </span>
+                          ) : intake.selectedProgram === "Cerebral Palsy (CP) Care Program" ? (
+                            <span className="inline-block px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 font-semibold text-[10px] border border-teal-200">
+                              Cerebral Palsy (CP)
                             </span>
                           ) : (
                             <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-semibold text-[10px] border border-emerald-200">
@@ -1944,6 +1948,9 @@ export default function StaffPortalPage() {
                             Premium Personalized Autism Care Program
                           </option>
                           <option value="Core Holistic Program">Core Holistic Program</option>
+                          <option value="Cerebral Palsy (CP) Care Program">
+                            Cerebral Palsy (CP) Care Program
+                          </option>
                         </select>
                       </label>
                       <label className="space-y-1">
@@ -2276,6 +2283,84 @@ export default function StaffPortalPage() {
                   </div>
                 )}
               </div>
+
+              {/* CEREBRAL PALSY (CP) CLINICAL DETAILS */}
+              {selectedIntake.data.selectedProgram === "Cerebral Palsy (CP) Care Program" && (
+                <div className="p-4 rounded-2xl bg-teal-50/60 border border-teal-200/80 space-y-3 text-xs">
+                  <h4 className="font-bold text-sm text-ridoh-navy border-b border-teal-200 pb-2">
+                    Cerebral Palsy (CP) Assessment Summary
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <span className="font-bold text-slate-600 block">CP Diagnosis Status:</span>
+                      <span className="text-slate-900">{selectedIntake.data.cpDiagnosisStatus || "Not specified"}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600 block">Vaccination / Immunization Status:</span>
+                      <span className="text-slate-900">{selectedIntake.data.vaccinationStatus || "Not specified"}</span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="font-bold text-slate-600 block">Diagnosis Details:</span>
+                      <span className="text-slate-900">{selectedIntake.data.cpDiagnosisDetails || "Not provided"}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600 block">Birth &amp; Early Infancy History:</span>
+                      <span className="text-slate-900">
+                        {(selectedIntake.data.cpBirthHistory || []).join(", ") || "None ticked"}
+                        {selectedIntake.data.cpBirthHistoryNotes ? ` — ${selectedIntake.data.cpBirthHistoryNotes}` : ""}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600 block">Vaccination Notes:</span>
+                      <span className="text-slate-900">{selectedIntake.data.vaccinationNotes || "None"}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600 block">Independent Movement Skills:</span>
+                      <span className="text-slate-900">
+                        {(selectedIntake.data.cpIndependentSkills || []).join(", ") || "None ticked"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600 block">Communication Methods:</span>
+                      <span className="text-slate-900">
+                        {(selectedIntake.data.cpCommunicationMethods || []).join(", ") || "None ticked"}
+                      </span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="font-bold text-slate-600 block">Equipment / Help Needed:</span>
+                      <span className="text-slate-900">{selectedIntake.data.cpEquipmentNeeded || "Not provided"}</span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="font-bold text-slate-600 block">Stiffness, Spasms, Pain or Skill Loss:</span>
+                      <span className="text-slate-900">{selectedIntake.data.cpStiffnessSpasmsPain || "Not provided"}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600 block">Feeding / Drinking Methods:</span>
+                      <span className="text-slate-900">
+                        {(selectedIntake.data.cpFeedingMethods || []).join(", ") || "None ticked"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-600 block">Health Concerns:</span>
+                      <span className="text-slate-900">
+                        {(selectedIntake.data.cpHealthConcerns || []).join(", ") || "None ticked"}
+                      </span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="font-bold text-slate-600 block">Seizure History:</span>
+                      <span className="text-slate-900">{selectedIntake.data.cpSeizureDetails || "Not provided"}</span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="font-bold text-slate-600 block">Hospital Stays / Operations / Kidney or Liver:</span>
+                      <span className="text-slate-900">{selectedIntake.data.cpHospitalHistory || "Not provided"}</span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="font-bold text-slate-600 block">Current Care &amp; Therapies:</span>
+                      <span className="text-slate-900">{selectedIntake.data.cpCurrentCare || "Not provided"}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* SECTION 11 (CORE HOLISTIC PROGRAM INFORMATION) */}
               {selectedIntake.data.selectedProgram === "Core Holistic Program" && (

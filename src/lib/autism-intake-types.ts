@@ -100,8 +100,36 @@ export interface AutismIntakeData {
   signatureDate: string;
 
   // Program Selection
-  selectedProgram?: "Premium Personalized Autism Care Program" | "Core Holistic Program";
+  selectedProgram?:
+    | "Premium Personalized Autism Care Program"
+    | "Core Holistic Program"
+    | "Cerebral Palsy (CP) Care Program";
   programPackage?: string;
+
+  // Cerebral Palsy (CP) Assessment specific optional fields
+  visitDate?: string;
+  weightDateWeighed?: string;
+  cpDiagnosisStatus?: "Confirmed" | "Suspected" | "Awaiting assessment" | "Unsure" | "";
+  cpDiagnosisDetails?: string;
+  cpBirthHistory?: string[];
+  cpBirthHistoryNotes?: string;
+  vaccinationStatus?:
+    | "Up to date"
+    | "Partially completed"
+    | "Delayed / missed"
+    | "Not vaccinated"
+    | "Unsure"
+    | "";
+  vaccinationNotes?: string;
+  cpIndependentSkills?: string[];
+  cpEquipmentNeeded?: string;
+  cpCommunicationMethods?: string[];
+  cpStiffnessSpasmsPain?: string;
+  cpFeedingMethods?: string[];
+  cpHealthConcerns?: string[];
+  cpSeizureDetails?: string;
+  cpHospitalHistory?: string;
+  cpCurrentCare?: string;
 
   // System generated metadata
   intakeId?: string;

@@ -215,11 +215,49 @@ export async function createContact(input: {
   contactType: ContactType;
   communicationPreferences?: Partial<CommunicationPreferences>;
 }): Promise<{ contact: CrmContactRecord; potentialDuplicates: CrmDuplicateReconciliationItem[] }> {
-  assertStorageAvailable();
+  const mode = assertStorageAvailable();
   const now = new Date().toISOString();
   const normalizedPhone = normalizePhone(input.phoneE164);
   const normalizedWhatsapp = normalizePhone(input.whatsappE164 || input.phoneE164);
   const normalizedEmail = input.email?.trim().toLowerCase() || null;
+
+  if (mode === "supabase") {
+    const contact: CrmContactRecord = {
+      contactId: crypto.randomUUID(),
+      fullName: input.fullName.trim(),
+      phoneE164: normalizedPhone,
+      whatsappE164: normalizedWhatsapp,
+      email: normalizedEmail,
+      location: input.location?.trim() || null,
+      contactType: input.contactType,
+      communicationPreferences: {
+        emailOptIn: input.communicationPreferences?.emailOptIn ?? true,
+        whatsappOptIn: input.communicationPreferences?.whatsappOptIn ?? true,
+        smsOptIn: input.communicationPreferences?.smsOptIn ?? false,
+        callOptIn: input.communicationPreferences?.callOptIn ?? true,
+        preferredChannel: input.communicationPreferences?.preferredChannel ?? "WHATSAPP",
+        consentRecordedAt: input.communicationPreferences?.consentRecordedAt ?? now,
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+    await supabaseRest("crm_contacts", {
+      method: "POST",
+      body: {
+        contact_id: contact.contactId,
+        full_name: contact.fullName,
+        phone_e164: contact.phoneE164,
+        whatsapp_e164: contact.whatsappE164,
+        email: contact.email,
+        location: contact.location,
+        contact_type: contact.contactType,
+        communication_preferences: contact.communicationPreferences,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    return { contact, potentialDuplicates: [] };
+  }
 
   return withLocalAtomicLock((db) => {
     const contact: CrmContactRecord = {
@@ -293,8 +331,69 @@ export async function createPatient(input: {
   caregiverLink?: CrmPatientCaregiverLink;
   potentialDuplicates: CrmDuplicateReconciliationItem[];
 }> {
-  assertStorageAvailable();
+  const mode = assertStorageAvailable();
   const now = new Date().toISOString();
+
+  if (mode === "supabase") {
+    const patient: CrmPatientRecord = {
+      patientId: crypto.randomUUID(),
+      patientCode: newId("RID-PAT"),
+      fullName: input.fullName.trim(),
+      dateOfBirth: input.dateOfBirth || null,
+      ageLabel: input.ageLabel || null,
+      isAdultSelfRegistered: Boolean(input.isAdultSelfRegistered),
+      primaryContactId: input.primaryContactId || null,
+      clinicalNotesRestricted: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await supabaseRest("crm_patients", {
+      method: "POST",
+      body: {
+        patient_id: patient.patientId,
+        patient_code: patient.patientCode,
+        full_name: patient.fullName,
+        date_of_birth: patient.dateOfBirth,
+        age_label: patient.ageLabel,
+        is_adult_self_registered: patient.isAdultSelfRegistered,
+        primary_contact_id: patient.primaryContactId,
+        clinical_notes_restricted: true,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    let caregiverLink: CrmPatientCaregiverLink | undefined;
+    if (input.primaryContactId) {
+      caregiverLink = {
+        linkId: crypto.randomUUID(),
+        patientId: patient.patientId,
+        contactId: input.primaryContactId,
+        relationship: input.isAdultSelfRegistered ? "SELF" : input.relationship || "GUARDIAN",
+        isPrimary: true,
+        canReceiveClinicalUpdates: input.canReceiveClinicalUpdates ?? true,
+        canReceiveReminders: input.canReceiveReminders ?? true,
+        authorizedBy: input.authorizedBy || "system",
+        authorizedAt: now,
+        revokedAt: null,
+      };
+      await supabaseRest("crm_patient_caregivers?on_conflict=patient_id,contact_id", {
+        method: "POST",
+        prefer: "resolution=merge-duplicates",
+        body: {
+          link_id: caregiverLink.linkId,
+          patient_id: caregiverLink.patientId,
+          contact_id: caregiverLink.contactId,
+          relationship: caregiverLink.relationship,
+          is_primary: true,
+          can_receive_clinical_updates: caregiverLink.canReceiveClinicalUpdates,
+          can_receive_reminders: caregiverLink.canReceiveReminders,
+          authorized_by: caregiverLink.authorizedBy,
+          authorized_at: now,
+        },
+      });
+    }
+    return { patient, caregiverLink, potentialDuplicates: [] };
+  }
 
   return withLocalAtomicLock((db) => {
     const patient: CrmPatientRecord = {
@@ -405,8 +504,43 @@ export async function linkReferenceExplicitly(input: {
   linkedByName?: string;
   notes?: string;
 }): Promise<CrmRecordLink> {
-  assertStorageAvailable();
+  const mode = assertStorageAvailable();
   const now = new Date().toISOString();
+  if (mode === "supabase") {
+    const defaultStatus: ReconciliationStatus =
+      input.referenceType === "DIRECT_CALENDAR_BOOKING" && !input.patientId && !input.contactId
+        ? "PENDING_RECONCILIATION"
+        : "LINKED";
+    const link: CrmRecordLink = {
+      linkId: crypto.randomUUID(),
+      patientId: input.patientId || null,
+      contactId: input.contactId || null,
+      referenceType: input.referenceType,
+      referenceId: input.referenceId,
+      reconciliationStatus: input.reconciliationStatus || defaultStatus,
+      linkedById: input.linkedById || null,
+      linkedByName: input.linkedByName || null,
+      linkedAt: now,
+      notes: input.notes || null,
+    };
+    await supabaseRest("crm_record_links?on_conflict=reference_type,reference_id", {
+      method: "POST",
+      prefer: "resolution=merge-duplicates",
+      body: {
+        link_id: link.linkId,
+        patient_id: link.patientId,
+        contact_id: link.contactId,
+        reference_type: link.referenceType,
+        reference_id: link.referenceId,
+        reconciliation_status: link.reconciliationStatus,
+        linked_by_id: link.linkedById,
+        linked_by_name: link.linkedByName,
+        linked_at: now,
+        notes: link.notes,
+      },
+    });
+    return link;
+  }
   return withLocalAtomicLock((db) => {
     const existing = db.recordLinks.find(
       (l) => l.referenceType === input.referenceType && l.referenceId === input.referenceId
@@ -502,8 +636,57 @@ export async function createJourney(input: {
   assignedStaffId?: string | null;
   assignedStaffName?: string | null;
 }): Promise<CrmJourneyRecord> {
-  assertStorageAvailable();
+  const mode = assertStorageAvailable();
   const now = new Date().toISOString();
+  if (mode === "supabase") {
+    const journey: CrmJourneyRecord = {
+      journeyId: crypto.randomUUID(),
+      patientId: input.patientId || null,
+      contactId: input.contactId || null,
+      servicePathway: input.servicePathway,
+      programmeName: input.programmeName.trim(),
+      autismPhase:
+        input.autismPhase ||
+        (input.servicePathway === "AUTISM_CARE" ? "PHASE_1_FOUNDATION" : "NONE"),
+      overallStage: input.overallStage || "NEW_ENQUIRY",
+      assessmentStatus:
+        input.assessmentStatus ||
+        (input.servicePathway === "AUTISM_CARE" ? "PENDING" : "NOT_REQUIRED"),
+      paymentStatus: input.paymentStatus || "NOT_APPLICABLE",
+      appointmentStatus: "NOT_SCHEDULED",
+      consultationStatus: "NOT_STARTED",
+      programmeStatus: "INACTIVE",
+      followupStatus: "NONE",
+      assignedStaffId: input.assignedStaffId || null,
+      assignedStaffName: input.assignedStaffName || null,
+      nextReviewDateUtc: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await supabaseRest("crm_journeys", {
+      method: "POST",
+      body: {
+        journey_id: journey.journeyId,
+        patient_id: journey.patientId,
+        contact_id: journey.contactId,
+        service_pathway: journey.servicePathway,
+        programme_name: journey.programmeName,
+        autism_phase: journey.autismPhase,
+        overall_stage: journey.overallStage,
+        assessment_status: journey.assessmentStatus,
+        payment_status: journey.paymentStatus,
+        appointment_status: journey.appointmentStatus,
+        consultation_status: journey.consultationStatus,
+        programme_status: journey.programmeStatus,
+        followup_status: journey.followupStatus,
+        assigned_staff_id: journey.assignedStaffId,
+        assigned_staff_name: journey.assignedStaffName,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+    return journey;
+  }
   return withLocalAtomicLock((db) => {
     const journey: CrmJourneyRecord = {
       journeyId: crypto.randomUUID(),
@@ -567,7 +750,33 @@ export async function listJourneys(filter?: {
   patientId?: string;
   contactId?: string;
 }): Promise<CrmJourneyRecord[]> {
-  assertStorageAvailable();
+  const mode = assertStorageAvailable();
+  if (mode === "supabase") {
+    const qs: string[] = ["order=updated_at.desc"];
+    if (filter?.patientId) qs.push(`patient_id=eq.${encodeURIComponent(filter.patientId)}`);
+    if (filter?.contactId) qs.push(`contact_id=eq.${encodeURIComponent(filter.contactId)}`);
+    const rows = await supabaseRest<Array<any>>(`crm_journeys?${qs.join("&")}`);
+    return (rows || []).map((r) => ({
+      journeyId: r.journey_id,
+      patientId: r.patient_id || null,
+      contactId: r.contact_id || null,
+      servicePathway: r.service_pathway,
+      programmeName: r.programme_name,
+      autismPhase: r.autism_phase || "NONE",
+      overallStage: r.overall_stage,
+      assessmentStatus: r.assessment_status,
+      paymentStatus: r.payment_status,
+      appointmentStatus: r.appointment_status,
+      consultationStatus: r.consultation_status,
+      programmeStatus: r.programme_status,
+      followupStatus: r.followup_status,
+      assignedStaffId: r.assigned_staff_id || null,
+      assignedStaffName: r.assigned_staff_name || null,
+      nextReviewDateUtc: r.next_review_date_utc || null,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  }
   const db = readLocalAutoDb();
   return db.journeys
     .filter((j) => {
@@ -680,8 +889,44 @@ export async function appendActivityTimeline(input: {
   summary: string;
   metadata?: Record<string, unknown>;
 }): Promise<CrmActivityTimelineEntry> {
-  assertStorageAvailable();
+  const mode = assertStorageAvailable();
   const now = new Date().toISOString();
+  if (mode === "supabase") {
+    const entry: CrmActivityTimelineEntry = {
+      eventId: crypto.randomUUID(),
+      patientId: input.patientId || null,
+      contactId: input.contactId || null,
+      journeyId: input.journeyId || null,
+      referenceId: input.referenceId || null,
+      actorType: input.actorType,
+      actorId: input.actorId || null,
+      actorName: input.actorName,
+      eventType: input.eventType,
+      visibility: input.visibility || "OPERATIONAL",
+      summary: input.summary,
+      metadata: input.metadata || {},
+      createdAt: now,
+    };
+    await supabaseRest("crm_activity_timeline", {
+      method: "POST",
+      body: {
+        event_id: entry.eventId,
+        patient_id: entry.patientId,
+        contact_id: entry.contactId,
+        journey_id: entry.journeyId,
+        reference_id: entry.referenceId,
+        actor_type: entry.actorType,
+        actor_id: entry.actorId,
+        actor_name: entry.actorName,
+        event_type: entry.eventType,
+        visibility: entry.visibility,
+        summary: entry.summary,
+        metadata_json: entry.metadata,
+        created_at: now,
+      },
+    });
+    return entry;
+  }
   return withLocalAtomicLock((db) => {
     const entry: CrmActivityTimelineEntry = {
       eventId: crypto.randomUUID(),

@@ -256,16 +256,143 @@ export async function generateIntakeDocx(data: AutismIntakeData): Promise<Buffer
   ];
 
   const isCoreHolistic = data.selectedProgram === "Core Holistic Program";
-  const programTitle = isCoreHolistic
+  const isCerebralPalsy = data.selectedProgram === "Cerebral Palsy (CP) Care Program";
+  const programTitle = isCerebralPalsy
+    ? "CEREBRAL PALSY (CP) CARE PROGRAM"
+    : isCoreHolistic
     ? "CORE HOLISTIC PROGRAM"
     : "PREMIUM PERSONALIZED AUTISM CARE PROGRAM";
-  const formSubtitle = isCoreHolistic
+  const formSubtitle = isCerebralPalsy
+    ? "CEREBRAL PALSY (CP) CLINICAL ASSESSMENT FORM"
+    : isCoreHolistic
     ? "PARENT & CHILD INTAKE / ASSESSMENT FORM"
     : "PARENT & CHILD COMPREHENSIVE INTAKE FORM";
-  const packageLabel = isCoreHolistic ? "PACKAGE STRUCTURE: " : "PROGRAM DURATION: ";
-  const packageValue = isCoreHolistic
+  const packageLabel = isCerebralPalsy
+    ? "ASSESSMENT TYPE: "
+    : isCoreHolistic
+    ? "PACKAGE STRUCTURE: "
+    : "PROGRAM DURATION: ";
+  const packageValue = isCerebralPalsy
+    ? "CEREBRAL PALSY CLINICAL ASSESSMENT"
+    : isCoreHolistic
     ? "THREE-PHASE PACKAGE STRUCTURED SUPPORT"
     : "3 MONTHS";
+
+  if (isCerebralPalsy) {
+    const cpDoc = new Document({
+      sections: [
+        {
+          properties: {},
+          children: [
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: 80 },
+              children: [
+                new TextRun({
+                  text: "RIDOH NATUROPATHIC HEALTHCARE LTD.",
+                  bold: true,
+                  size: 26,
+                  color: "163459",
+                }),
+              ],
+            }),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: 100 },
+              children: [
+                new TextRun({
+                  text: programTitle,
+                  bold: true,
+                  size: 24,
+                  color: "15803d",
+                }),
+              ],
+            }),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: 160 },
+              children: [
+                new TextRun({
+                  text: formSubtitle,
+                  bold: true,
+                  size: 22,
+                  color: "163459",
+                }),
+              ],
+            }),
+            new Paragraph({
+              spacing: { after: 140 },
+              children: [
+                new TextRun({ text: "Assessment Reference ID: ", bold: true, size: 19 }),
+                new TextRun({ text: data.intakeId || "N/A", bold: true, color: "15803d", size: 19 }),
+                new TextRun({ text: "   |   Submitted At: ", bold: true, size: 19 }),
+                new TextRun({ text: data.submissionDateFormatted || new Date().toLocaleString(), size: 19 }),
+              ],
+            }),
+
+            sectionTitle("01. PATIENT & CONTACT DETAILS"),
+            field("Patient full name", data.childFullName),
+            field("Date of birth", data.dateOfBirth),
+            field("Visit / Form date", data.visitDate),
+            field("Age", data.currentAge),
+            field("Sex", data.sex),
+            field("Weight (kg)", data.currentWeight),
+            field("Date weighed", data.weightDateWeighed),
+            field("Phone / WhatsApp", data.whatsappNumber),
+            field("Email address", data.emailAddress),
+            field("Person completing this form", data.parentFullName),
+            field("Relationship to patient", data.relationshipToChild),
+            field("City and country", data.stateCity || data.countryOfResidence),
+            field("Preferred consultation", data.preferredConsultation),
+
+            sectionTitle("02. REASON FOR VISIT, BIRTH & VACCINATION HISTORY"),
+            ...longField("Main concerns, onset & recent changes", data.greatestConcern),
+            ...longField("What would help most in daily life", data.threeMonthGoals),
+            field("CP Diagnosis status", data.cpDiagnosisStatus),
+            ...longField("Diagnosis details (who, when, type & body parts)", data.cpDiagnosisDetails),
+            field("Pregnancy, birth & early infancy history", (data.cpBirthHistory || []).join(", ")),
+            ...longField("Birth & early infancy notes", data.cpBirthHistoryNotes),
+            field("Vaccination / immunization status", data.vaccinationStatus),
+            ...longField("Vaccination notes / reactions", data.vaccinationNotes),
+
+            sectionTitle("03. MOVEMENT & COMMUNICATION"),
+            field("Can do without help", (data.cpIndependentSkills || []).join(", ")),
+            ...longField("Help or equipment needed", data.cpEquipmentNeeded),
+            field("Communication methods", (data.cpCommunicationMethods || []).join(", ")),
+            ...longField("Stiffness, spasms, unusual movements, pain or skill loss", data.cpStiffnessSpasmsPain),
+
+            sectionTitle("04. HEALTH & CURRENT CARE"),
+            field("Eating & drinking methods", (data.cpFeedingMethods || []).join(", ")),
+            field("Health concerns noticed", (data.cpHealthConcerns || []).join(", ")),
+            ...longField("Seizure history (last date, frequency, duration, rescue medicine)", data.cpSeizureDetails),
+            ...longField("Other conditions, hospital stays or operations (incl. kidney/liver)", data.cpHospitalHistory),
+            ...longField("Current care / therapies and what has helped", data.cpCurrentCare),
+
+            sectionTitle("05. MEDICINES, HERBAL PRODUCTS & ALLERGIES"),
+            ...longField("Medicines, supplements & herbal products", data.currentMedications),
+            ...longField("Allergies, unwanted effects or recently stopped medicines", data.knownAllergies),
+
+            sectionTitle("ACKNOWLEDGEMENT"),
+            field("Completed by", data.ackParentFullName || data.parentFullName),
+            field("Typed signature", data.typedSignature),
+            field("Submission date", data.signatureDate || new Date().toISOString().slice(0, 10)),
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 240 },
+              children: [
+                new TextRun({
+                  text: `${OFFICIAL_CLINIC_NAME} | ${OFFICIAL_CLINIC_PHONE} | ${OFFICIAL_CLINIC_WEBSITE} | ${OFFICIAL_CLINIC_ADDRESS}`,
+                  size: 16,
+                  color: "718096",
+                }),
+              ],
+            }),
+          ],
+        },
+      ],
+    });
+    return Buffer.from(await Packer.toBuffer(cpDoc));
+  }
 
   const doc = new Document({
     sections: [
